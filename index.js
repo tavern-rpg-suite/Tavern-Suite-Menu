@@ -45,7 +45,7 @@ const I18N = {
     en: {
         title: 'Tavern Suite Menu',
         open_menu: 'Open the menu',
-        set_enabled: 'Enabled',
+        set_enabled: 'Enabled', sec_open: 'Opening', sec_look: 'Look', sec_sound: 'Sound',
         set_startup: 'Show the menu when SillyTavern starts',
         set_bg: 'Menu background',
         bg_scene: 'The room you are in',
@@ -226,7 +226,7 @@ const I18N = {
     ru: {
         title: 'Tavern Suite Menu',
         open_menu: 'Открыть меню',
-        set_enabled: 'Включено',
+        set_enabled: 'Включено', sec_open: 'Открытие', sec_look: 'Вид', sec_sound: 'Звук',
         set_startup: 'Показывать меню при запуске SillyTavern',
         set_bg: 'Фон меню',
         bg_scene: 'Комната, где вы сейчас',
@@ -592,8 +592,10 @@ function diaryOf(chatId) {
     const d = chatId && s && s.chatStates && s.chatStates[chatId];
     return d && typeof d === 'object' ? d : null;
 }
+// the phone is shown only when it is there to open: installed and switched on (an old setting's unread count is not a letter)
+const phoneHere = () => hasPhone() && !isOff('rpg_phone') && !!(document.getElementById('rph-btn') || (window.RPG && window.RPG.phone));
 function phoneUnread() {
-    if (!hasPhone()) return 0;
+    if (!phoneHere()) return 0;
     const s = extension_settings.rpg_phone;
     if (!s || !s.unread || typeof s.unread !== 'object') return 0;
     return Object.values(s.unread).reduce((a, n) => a + (Number(n) > 0 ? Number(n) : 0), 0);
@@ -1314,13 +1316,14 @@ function renderMain() {
     // top counters
     const counters = [];
     if (m.scene && (m.scene.date || m.scene.time)) counters.push(`<div class="hub-counter">${ico(I.clock, 24, settings.accent)}<span>${esc(clip([m.scene.date, m.scene.time].filter(Boolean).join(' · '), 44))}</span></div>`);
-    if (hasPhone()) counters.push(`<div class="hub-counter">${ico(I.mail, 24, settings.accent)}<span>${esc(t('letters', { n: phoneUnread() }))}</span></div>`);
-    if (hasMap() && m.ms) counters.push(`<div class="hub-counter">${ico(I.key, 24, settings.accent)}<span>${esc(t('secrets', { n: m.heard.length }))}</span></div>`);
+    // letters are the phone's unread messages (open the phone), secrets are the overheard scenes (open them)
+    if (phoneHere()) counters.push(`<button type="button" class="hub-btn hub-counter" data-act="phone" title="${esc(t('phone'))}" ${m.chatId ? '' : 'disabled'}>${ico(I.mail, 24, settings.accent)}<span>${esc(t('letters', { n: phoneUnread() }))}</span></button>`);
+    if (hasMap() && m.ms && !isOff('rpg_map_engine')) counters.push(`<button type="button" class="hub-btn hub-counter" data-act="heard" title="${esc(t('heard'))}">${ico(I.key, 24, settings.accent)}<span>${esc(t('secrets', { n: m.heard.length }))}</span></button>`);
 
     // medallions
     const seen = (m.chatId && settings.seen[m.chatId]) || {};
     const medals = [];
-    if (hasMap()) medals.push(medal('chronicle', I.scroll, t('chronicle'), m.chron.length > (seen.chron || 0)));
+    // the chronicle has its own big tile on the right: no second, small one here
     if (hasDiary()) medals.push(medal('calendar', I.cal, t('calendar'), false));
     if (hasMap()) medals.push(medal('heard', I.ear, t('heard'), m.heard.length > (seen.heard || 0)));
     if (hasDiary()) medals.push(medal('gifts', I.gift, t('gifts'), false));
@@ -1363,7 +1366,7 @@ function renderMain() {
         </div>
     </div>` : ''}
     ${counters.length ? `<div class="hub-counters">${counters.join('')}</div>` : ''}
-    ${closeBtns(`${hasPhone() ? `<button type="button" class="hub-btn hub-sq" data-act="phone" aria-label="${esc(t('phone'))}" title="${esc(isOff('rpg_phone') ? t('module_off', { name: 'RPG Phone' }) : t('phone'))}" ${noChat || isOff('rpg_phone') ? 'disabled' : ''}>${ico(I.phone, 22)}${phoneUnread() ? `<span class="hub-badge">${phoneUnread() > 9 ? '9+' : phoneUnread()}</span>` : ''}</button>` : ''}
+    ${closeBtns(`${phoneHere() ? `<button type="button" class="hub-btn hub-sq" data-act="phone" aria-label="${esc(t('phone'))}" title="${esc(t('phone'))}" ${noChat ? 'disabled' : ''}>${ico(I.phone, 22)}${phoneUnread() ? `<span class="hub-badge">${phoneUnread() > 9 ? '9+' : phoneUnread()}</span>` : ''}</button>` : ''}
         <button type="button" class="hub-btn hub-sq" data-act="settings" aria-label="${esc(t('settings'))}" title="${esc(t('settings'))}">${ico(I.gear, 22)}</button>`)}
     ${medals.length ? `<div class="hub-medals">${medals.join('')}</div>` : ''}
     <div class="hub-col">
@@ -1436,7 +1439,7 @@ function renderMain() {
         </button>
 
         ${hasMap() ? `
-        <button type="button" class="hub-btn hub-tile hub-chron" data-act="chronicle" aria-label="${esc(t('chronicle'))}">
+        <button type="button" class="hub-btn hub-tile hub-chron${m.chron.length > (seen.chron || 0) ? ' hot' : ''}" data-act="chronicle" aria-label="${esc(t('chronicle'))}">
             <div class="card hub-paper hub-cut">
                 <div class="hub-inner"></div>
                 <div class="clock">${ico(I.clock, 40, '#3a2418', 1.4)}<span style="font-family:var(--f-title);font-size:18px;color:#6e1424">${esc(clip((m.scene && m.scene.time) || '', 10))}</span></div>
@@ -1447,6 +1450,7 @@ function renderMain() {
                 </div>
             </div>
             <div class="rib">${esc(t('chronicle'))}</div>
+            ${m.chron.length > (seen.chron || 0) ? '<span class="gem" aria-hidden="true"></span>' : ''}
         </button>` : ''}
     </div>
     <nav class="hub-dock">
@@ -3019,7 +3023,17 @@ function onClick(e) {
             setTimeout(async () => { try { await withChat(null); } finally { view.torn = false; if (isOpen) render(); } }, 620);   // still here (it failed): mend the ticket
             break;
         }
-        case 'diary': view.dtab = 'entries'; view.dpage = 0; view.screen = 'diary'; render(); break;
+        case 'diary': {
+            // RPG Diary's own book, opened on this chat (bigger, as it is): the menu's small copy only when that is not possible
+            const D = window.RPG && window.RPG.diary;
+            if (D && typeof D.open === 'function' && model && model.chatId) {
+                const go = () => { try { if (!D.open()) toast(t('module_off', { name: 'RPG Diary' })); } catch (e) { console.warn('[Suite Menu] diary', e); } };
+                if (getContext().chatId !== model.chatId) { toast(t('opening')); ensureChat(model.chatId, model.ent).then(ok => { if (!ok) { toast(t('open_failed')); return; } closeHub().then(go); }); }
+                else closeHub().then(go);
+                break;
+            }
+            view.dtab = 'entries'; view.dpage = 0; view.screen = 'diary'; render(); break;
+        }
         case 'map': view.mmap = null; view.mroom = null; view.screen = 'map'; render(); break;
         case 'diary-ext': withChat('#rpg-diary-btn', 'RPG Diary'); break;
         case 'map-ext': withChat('#rpg-map-btn', 'RPG Map'); break;
@@ -3324,18 +3338,25 @@ function onKey(e) {
 /* ============================================================ SETTINGS PANEL */
 function settingsHtml() {
     const opt = (v, cur, label) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+    // laid out like RPG Vitals: the switch and the language on top, then framed groups with an emoji each
+    const sub = (title, body) => `<div class="rhub-sub"><div class="rhub-subhead">${title}</div>${body}</div>`;
     return `
-    <div class="inline-drawer-toggle inline-drawer-header"><b>Tavern Suite Menu</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
+    <div class="inline-drawer-toggle inline-drawer-header"><b><i class="fa-solid fa-crown"></i> Tavern Suite Menu</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
     <div class="inline-drawer-content">
-        <div class="rhub-row"><label class="checkbox_label"><input type="checkbox" id="rhub-enabled" ${settings.enabled ? 'checked' : ''}><span>${esc(t('set_enabled'))}</span></label></div>
-        <div class="rhub-row"><label class="checkbox_label"><input type="checkbox" id="rhub-startup" ${settings.onStartup ? 'checked' : ''}><span>${esc(t('set_startup'))}</span></label></div>
-        <div class="rhub-row"><label for="rhub-bg">${esc(t('set_bg'))}</label><select id="rhub-bg" class="text_pole">${opt('scene', settings.bg, t('bg_scene'))}${opt('random', settings.bg, t('bg_random'))}${opt('st', settings.bg, t('bg_st'))}</select></div>
-        <div class="rhub-hint">${esc(t('set_bg_hint'))}</div>
-        <div class="rhub-row"><label>${esc(t('set_accent'))}</label><div class="rhub-swatches">${ACCENTS.map(c => `<span class="rhub-swatch${c === settings.accent ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}" role="button" tabindex="0"></span>`).join('')}</div></div>
-        <div class="rhub-row"><label for="rhub-motion">${esc(t('set_motion'))}</label><select id="rhub-motion" class="text_pole">${opt('full', settings.motion, t('motion_full'))}${opt('calm', settings.motion, t('motion_calm'))}</select></div>
-        <div class="rhub-row"><label class="checkbox_label"><input type="checkbox" id="rhub-sound" ${settings.sound ? 'checked' : ''}><span>${esc(t('set_sound'))}</span></label><input type="range" id="rhub-volume" min="0" max="100" step="5" value="${settings.volume}" aria-label="${esc(t('set_volume'))}" style="flex:1;max-width:160px"></div>
-        <div class="rhub-row"><label for="rhub-lang">${esc(t('set_lang'))}</label><select id="rhub-lang" class="text_pole">${opt('', settings.language, t('lang_auto'))}${opt('en', settings.language, 'English')}${opt('ru', settings.language, 'Русский')}</select></div>
-        <div class="rhub-row"><div id="rhub-open" class="menu_button"><i class="fa-solid fa-crown"></i> ${esc(t('open_menu'))}</div></div>
+        <div class="rhub-top">
+            <label class="checkbox_label"><input type="checkbox" id="rhub-enabled" ${settings.enabled ? 'checked' : ''}><span>${esc(t('set_enabled'))}</span></label>
+            <select id="rhub-lang" class="text_pole" aria-label="${esc(t('set_lang'))}" title="${esc(t('set_lang'))}">${opt('', settings.language, t('lang_auto'))}${opt('en', settings.language, 'English')}${opt('ru', settings.language, 'Русский')}</select>
+        </div>
+        ${sub(`🚪 ${esc(t('sec_open'))}`, `
+            <div class="rhub-row"><label class="checkbox_label"><input type="checkbox" id="rhub-startup" ${settings.onStartup ? 'checked' : ''}><span>${esc(t('set_startup'))}</span></label></div>
+            <div class="rhub-row"><div id="rhub-open" class="menu_button"><i class="fa-solid fa-crown"></i> ${esc(t('open_menu'))}</div></div>`)}
+        ${sub(`🎨 ${esc(t('sec_look'))}`, `
+            <div class="rhub-row"><label for="rhub-bg">${esc(t('set_bg'))}</label><select id="rhub-bg" class="text_pole">${opt('scene', settings.bg, t('bg_scene'))}${opt('random', settings.bg, t('bg_random'))}${opt('st', settings.bg, t('bg_st'))}</select></div>
+            <div class="rhub-hint">${esc(t('set_bg_hint'))}</div>
+            <div class="rhub-row"><label>${esc(t('set_accent'))}</label><div class="rhub-swatches">${ACCENTS.map(c => `<span class="rhub-swatch${c === settings.accent ? ' on' : ''}" data-c="${c}" style="background:${c}" title="${c}" role="button" tabindex="0"></span>`).join('')}</div></div>
+            <div class="rhub-row"><label for="rhub-motion">${esc(t('set_motion'))}</label><select id="rhub-motion" class="text_pole">${opt('full', settings.motion, t('motion_full'))}${opt('calm', settings.motion, t('motion_calm'))}</select></div>`)}
+        ${sub(`🔊 ${esc(t('sec_sound'))}`, `
+            <div class="rhub-row"><label class="checkbox_label"><input type="checkbox" id="rhub-sound" ${settings.sound ? 'checked' : ''}><span>${esc(t('set_sound'))}</span></label><input type="range" id="rhub-volume" min="0" max="100" step="5" value="${settings.volume}" aria-label="${esc(t('set_volume'))}" style="flex:1;max-width:160px"></div>`)}
     </div>`;
 }
 function renderSettings() {

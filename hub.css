@@ -1062,3 +1062,8 @@ select.hub-field { max-width: 190px; min-width: 0; flex-shrink: 1; text-overflow
 .hub-stage.quiet-ov .cal-zoom, .hub-stage.quiet-ov .cal-zoom .card,
 .hub-stage.quiet-ov .hr-read, .hub-stage.quiet-ov .hr-paper, .hub-stage.quiet-ov .hr-scene, .hub-stage.quiet-ov .hr-scene .ln { animation: none; }
 .hub-stage.quiet-ov .hr-crack, .hub-stage.quiet-ov .hr-hole { display: none; }
+button.hub-counter { cursor: pointer; color: inherit; font: inherit; }
+button.hub-counter:hover, button.hub-counter:focus-visible { border-color: rgba(198,161,91,0.85); outline: none; }
+button.hub-counter:disabled { cursor: default; opacity: .7; }
+/* something new in the chronicle: the gem the small medal used to carry, on the big tile now */
+.hub-chron .gem { position: absolute; right: 10px; top: -6px; width: 16px; height: 16px; transform: rotate(45deg); background: var(--rose); border: 1.5px solid #f6ead2; z-index: 3; }

@@ -132,3 +132,15 @@ html body #toast-container > .toast.tsm-busy .toast-message::after {
     html body #toast-container > .toast.tsm-out { transform: rotate(-.4deg); filter: none; }
     html body #toast-container > .toast.tsm-busy .toast-message::after { animation: none; }
 }
+
+/* settings laid out like RPG Vitals */
+.rpg-hub-settings .rhub-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 4px; }
+.rpg-hub-settings .rhub-top select { width: auto; max-width: 50%; margin: 0; }
+.rpg-hub-settings .rhub-sub { margin: 8px 0; border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, .15)); border-radius: 8px; padding: 8px 10px 10px; background: rgba(0, 0, 0, .12); }
+.rpg-hub-settings .rhub-subhead { font-weight: 700; margin: 0 0 6px; opacity: .92; }
+.rpg-hub-settings .rhub-sub .rhub-row:last-child { margin-bottom: 0; }
+.rpg-hub-settings .rhub-sub .rhub-row { flex-wrap: nowrap; justify-content: space-between; }
+.rpg-hub-settings .rhub-sub .rhub-row > label:not(.checkbox_label) { flex: 1; min-width: 0; font-size: .92em; opacity: .9; }
+.rpg-hub-settings .rhub-sub .rhub-row > select { flex: 0 1 auto; width: auto; max-width: 58%; margin: 0; }
+.rpg-hub-settings .rhub-sub .rhub-row > .checkbox_label { flex: 1; min-width: 0; }
+.rpg-hub-settings #rhub-open { width: auto; white-space: nowrap; margin: 0; display: inline-flex; align-items: center; gap: 6px; }
