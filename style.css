@@ -72,3 +72,63 @@ body.rpg-hub-dng #rdg-modal { z-index: 2147483100 !important; }
 /* the crown in SillyTavern's top bar */
 #rpg-hub-top .rhub-top-toggle { display: flex; align-items: center; justify-content: center; }
 #rpg-hub-top .drawer-icon { cursor: pointer; }
+
+/* ============================================================
+   NOTIFICATIONS — small paper slips in a fine frame, a detective's note:
+   dark, a little see-through, a thin gold rule inside the edge, a coloured
+   margin line for the kind (info / done / warning / error). Compact: they
+   never take half the screen. Applies to every notification in the tavern.
+   ============================================================ */
+html body #toast-container > .toast {
+    width: 280px; max-width: calc(100vw - 24px); box-sizing: border-box;
+    padding: 8px 12px 8px 38px; margin: 0 auto 6px;
+    font-size: 12.5px; line-height: 1.35; color: #f4ecd6;
+    background-color: rgba(28, 21, 14, .86) !important;
+    background-position: 12px center !important; background-size: 15px !important; background-repeat: no-repeat;
+    border: 1px solid rgba(216, 190, 120, .5); border-left-width: 3px; border-radius: 7px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .45), inset 0 0 0 3px rgba(28, 21, 14, .6), inset 0 0 0 4px rgba(216, 190, 120, .2);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    transform: rotate(-.4deg);
+    opacity: 1;
+}
+html body #toast-container > .toast-info { border-left-color: #6f93b3; }
+html body #toast-container > .toast-success { border-left-color: #7fa65a; }
+html body #toast-container > .toast-warning { border-left-color: #d6a043; }
+html body #toast-container > .toast-error { border-left-color: #c2554a; }
+html body #toast-container > .toast .toast-title { font-family: "PT Mono", ui-monospace, monospace; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: #e6cf86; margin-bottom: 2px; }
+html body #toast-container > .toast .toast-message { word-break: break-word; }
+html body #toast-container > .toast .toast-message a { color: #e6cf86; }
+html body #toast-container > .toast .toast-close-button { color: #e6cf86; opacity: .7; text-shadow: none; font-size: 16px; }
+html body #toast-container > .toast:hover { box-shadow: 0 10px 24px rgba(0, 0, 0, .5), inset 0 0 0 3px rgba(28, 21, 14, .6), inset 0 0 0 4px rgba(216, 190, 120, .3); }
+
+/* notifications: coming in, the time left, going away, busy */
+html body #toast-container > .toast {
+    animation: tsm-toast-in .5s cubic-bezier(.2, 1, .3, 1) backwards;
+    transition: transform .32s ease, filter .32s ease;
+    overflow: hidden;
+}
+html body #toast-container > .toast.tsm-out { transform: translateX(28px) rotate(1.4deg) scale(.97); filter: blur(1px); }
+@keyframes tsm-toast-in {
+    from { transform: translateY(-14px) rotate(-2.2deg) scale(.95); filter: blur(2px); }
+    60%  { transform: translateY(2px) rotate(.1deg) scale(1.01); filter: none; }
+    to   { transform: rotate(-.4deg); }
+}
+html body #toast-container > .toast .toast-progress {
+    position: absolute; left: 0; bottom: 0; height: 2px; opacity: .85;
+    background: linear-gradient(90deg, rgba(230, 207, 134, .2), #e6cf86);
+    border-radius: 0 2px 2px 0;
+}
+html body #toast-container > .toast-success .toast-progress { background: linear-gradient(90deg, rgba(127, 166, 90, .2), #a8cf7f); }
+html body #toast-container > .toast-warning .toast-progress { background: linear-gradient(90deg, rgba(214, 160, 67, .2), #f0c06a); }
+html body #toast-container > .toast-error .toast-progress { background: linear-gradient(90deg, rgba(194, 85, 74, .2), #e8796c); }
+html body #toast-container > .toast.tsm-busy .toast-message::after {
+    content: ''; display: inline-block; width: 9px; height: 9px; margin-left: 6px; vertical-align: -1px;
+    border: 1.5px solid #e6cf86; border-right-color: transparent; border-radius: 50%;
+    animation: tsm-toast-spin .8s linear infinite;
+}
+@keyframes tsm-toast-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    html body #toast-container > .toast { animation: none; transition: none; }
+    html body #toast-container > .toast.tsm-out { transform: rotate(-.4deg); filter: none; }
+    html body #toast-container > .toast.tsm-busy .toast-message::after { animation: none; }
+}

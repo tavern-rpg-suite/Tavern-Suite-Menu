@@ -3420,8 +3420,44 @@ function onChatChanged() {
     recentCache.at = 0;
     if (isOpen && view.screen === 'main') refresh(true);
 }
+/* Notifications move: they come down into place, a fine gold line runs out with the time left, and
+   they slide away to the side when they go (a mouse over one holds it). One that says it is busy
+   ("…") turns a small wheel. All of it through SillyTavern's own toastr — the text stays escaped
+   the way toastr escapes it; with reduced motion they only fade, as before. */
+function installToastMotion() {
+    const $j = window.jQuery, tr = window.toastr;
+    if (!$j || !tr || !tr.options || $j.fn.tsmToastOut) return;
+    const still = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+    $j.fn.tsmToastIn = function (o) { this.removeClass('tsm-out'); return this.fadeIn(o || {}); };
+    $j.fn.tsmToastOut = function (o) {
+        o = o || {};
+        if (still()) return this.fadeOut(o);
+        this.addClass('tsm-out');
+        return this.animate({ opacity: 0 }, { duration: 320, easing: 'linear', complete: function () { $j(this).hide(); if (typeof o.complete === 'function') o.complete.call(this); } });
+    };
+    tr.options.showMethod = 'tsmToastIn';
+    tr.options.hideMethod = 'tsmToastOut';
+    tr.options.hideDuration = 320;
+    tr.options.progressBar = true;
+    ['info', 'success', 'warning', 'error'].forEach(k => {
+        const orig = tr[k];
+        if (typeof orig !== 'function' || orig.__tsm) return;
+        const wrapped = function () {
+            const el = orig.apply(this, arguments);
+            try {
+                const msg = el && el.find ? String(el.find('.toast-message').text() || '').trim() : '';
+                if (/(…|\.\.\.)$/.test(msg)) el.addClass('tsm-busy');
+            } catch (e) { /* plain toast */ }
+            return el;
+        };
+        wrapped.__tsm = true;
+        tr[k] = wrapped;
+    });
+}
+
 jQuery(() => {
     loadSettings();
+    try { installToastMotion(); } catch (e) { console.warn('[Suite Menu] toast motion', e); }
     renderSettings();
     renderButton();
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
