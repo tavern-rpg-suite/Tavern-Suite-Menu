@@ -1129,6 +1129,7 @@ function closeHub() {
     isOpen = false;
     window.removeEventListener('keydown', onKey, true);
     phoneMode(false);
+    document.body.classList.remove('rpg-hub-over');
     view.panel = null; view.pop = null;
     if (pRaf) { cancelAnimationFrame(pRaf); pRaf = 0; }
     const calm = settings.motion === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -2963,6 +2964,44 @@ async function openDungeonsHere() {
     });
     dngWatch.observe(modal, { attributes: true, attributeFilter: ['class'] });
 }
+/* The Map and the Diary open OVER the menu, the way the rabbit hole does: the chat they belong to
+   is loaded quietly behind, the menu stays where it was, and closing them brings you back to it.
+   (Before, the menu closed, the chat came up, and only then the map or the book.) The Diary opened
+   from here is the larger book; opened anywhere else it is the size it always was. */
+let overWatch = null;
+async function openOverHub(kind) {
+    const m = model;
+    if (!m || !m.chatId) return;
+    const label = kind === 'map' ? 'RPG Map' : 'RPG Diary';
+    if (getContext().chatId !== m.chatId) toast(t('opening'));
+    const ok = await ensureChat(m.chatId, m.ent);
+    if (!ok) { toast(t('open_failed')); return; }
+    const modalId = kind === 'map' ? 'rpg-map-modal' : 'rpg-diary-modal';
+    document.body.classList.add('rpg-hub-over');
+    let opened = false;
+    try {
+        if (kind === 'diary') {
+            const D = window.RPG && window.RPG.diary;
+            opened = !!(D && typeof D.open === 'function' && D.open({ big: true }));
+        } else {
+            const btn = await waitFor(() => document.getElementById('rpg-map-btn'), 2500);
+            if (btn) { const mm = document.getElementById(modalId); if (!(mm && mm.classList.contains('visible'))) btn.click(); }
+            await new Promise(r => setTimeout(r, 120));
+            const mm = document.getElementById(modalId);
+            opened = !!(mm && mm.classList.contains('visible'));
+        }
+    } catch (e) { console.warn('[Suite Menu] open over the menu', e); opened = false; }
+    const modal = document.getElementById(modalId);
+    if (!opened || !modal) { document.body.classList.remove('rpg-hub-over'); toast(isOff(kind === 'map' ? 'rpg_map_engine' : 'rpg_diary') ? t('module_off', { name: label }) : t('not_installed', { name: label })); return; }
+    if (overWatch) overWatch.disconnect();
+    overWatch = new MutationObserver(() => {
+        if (modal.classList.contains('visible')) return;
+        document.body.classList.remove('rpg-hub-over');
+        overWatch.disconnect(); overWatch = null;
+        if (isOpen) refresh(true);   // what was written there shows in the menu
+    });
+    overWatch.observe(modal, { attributes: true, attributeFilter: ['class'] });
+}
 async function withChat(sel, label) {
     const m = model;
     if (!m || !m.chatId) return;
@@ -3024,19 +3063,14 @@ function onClick(e) {
             break;
         }
         case 'diary': {
-            // RPG Diary's own book, opened on this chat (bigger, as it is): the menu's small copy only when that is not possible
+            // RPG Diary's own book, over the menu and larger; the menu's small copy only when that Diary cannot open
             const D = window.RPG && window.RPG.diary;
-            if (D && typeof D.open === 'function' && model && model.chatId) {
-                const go = () => { try { if (!D.open()) toast(t('module_off', { name: 'RPG Diary' })); } catch (e) { console.warn('[Suite Menu] diary', e); } };
-                if (getContext().chatId !== model.chatId) { toast(t('opening')); ensureChat(model.chatId, model.ent).then(ok => { if (!ok) { toast(t('open_failed')); return; } closeHub().then(go); }); }
-                else closeHub().then(go);
-                break;
-            }
+            if (D && typeof D.open === 'function' && model && model.chatId) { openOverHub('diary'); break; }
             view.dtab = 'entries'; view.dpage = 0; view.screen = 'diary'; render(); break;
         }
         case 'map': view.mmap = null; view.mroom = null; view.screen = 'map'; render(); break;
-        case 'diary-ext': withChat('#rpg-diary-btn', 'RPG Diary'); break;
-        case 'map-ext': withChat('#rpg-map-btn', 'RPG Map'); break;
+        case 'diary-ext': openOverHub('diary'); break;
+        case 'map-ext': openOverHub('map'); break;
         case 'd-tab': view.dtab = el.getAttribute('data-tab'); view.dpage = 0; render(); break;
         case 'd-page': { const d = Number(el.getAttribute('data-dir')) || 0; view.dpage += d; view.dturn = d; render(); break; }
         case 'm-map': view.mmap = Number(el.getAttribute('data-i')) || 0; view.mroom = null; render(); break;
@@ -3297,7 +3331,7 @@ function onInput(e) {
 function onKey(e) {
     if (!isOpen) return;
     // typing into something that is not the menu (the phone over it) goes on as usual
-    if (document.body.classList.contains('rpg-hub-dng')) return;   // the rabbit hole has the keys
+    if (document.body.classList.contains('rpg-hub-dng') || document.body.classList.contains('rpg-hub-over')) return;   // the rabbit hole, the map or the book has the keys
     const t0 = e.target;
     if (t0 && t0 !== host && t0 !== document.body && t0 !== document.documentElement && !(host && host.contains(t0))) return;
     e.stopPropagation();   // SillyTavern's own hotkeys stay out while the menu is up

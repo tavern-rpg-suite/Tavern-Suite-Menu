@@ -144,3 +144,7 @@ html body #toast-container > .toast.tsm-busy .toast-message::after {
 .rpg-hub-settings .rhub-sub .rhub-row > select { flex: 0 1 auto; width: auto; max-width: 58%; margin: 0; }
 .rpg-hub-settings .rhub-sub .rhub-row > .checkbox_label { flex: 1; min-width: 0; }
 .rpg-hub-settings #rhub-open { width: auto; white-space: nowrap; margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+/* the Map and the Diary opened over the menu */
+body.rpg-hub-over #rpg-diary-modal,
+body.rpg-hub-over #rpg-map-modal { z-index: 2147483100 !important; }
+body.rpg-hub-over .rpg-pick { z-index: 2147483200 !important; }
