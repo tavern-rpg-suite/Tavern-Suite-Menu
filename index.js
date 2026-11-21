@@ -7,6 +7,7 @@ import { power_user } from '../../../power-user.js';
 import { tags as stTags, tag_map as stTagMap, addTagsToEntity, removeTagFromEntity } from '../../../tags.js';
 import { DEFAULT_FILTER_STATE } from '../../../filters.js';
 import { world_names } from '../../../world-info.js';
+import './suite-core.js';   // the suite's shared core: one seal for the floating buttons, the request queue, one "when and where"
 
 /* ============================================================
    Tavern Suite Menu — a visual-novel main menu over SillyTavern.
@@ -68,7 +69,7 @@ const I18N = {
         dossier: 'Dossier',
         case_no: 'CASE №{n}',
         secret: 'SECRET',
-        diary: 'Diary',
+        diary: 'Diary', codex: 'Book',
         diary_cap: 'SECRET DIARY',
         map: 'Map',
         who_where: 'who is where',
@@ -249,7 +250,7 @@ const I18N = {
         dossier: 'Досье',
         case_no: 'ДЕЛО №{n}',
         secret: 'СЕКРЕТНО',
-        diary: 'Дневник',
+        diary: 'Дневник', codex: 'Книга',
         diary_cap: 'ТАЙНЫЙ ДНЕВНИК',
         map: 'Карта',
         who_where: 'кто где',
@@ -549,6 +550,8 @@ function installed(kind, fallback) {
 }
 const hasMap = () => installed('map', () => !!(extension_settings.rpg_map_engine || (window.RPG && window.RPG.map)));
 const hasDiary = () => installed('diary', () => !!(extension_settings.rpg_diary || (window.RPG && window.RPG.diary)));
+// RPG Codex (the character's book): on when it is installed, switched on, and a chat is open
+const hasCodex = () => { try { return !!(window.CODEX && window.CODEX.available && extension_settings.rpg_codex && extension_settings.rpg_codex.enabled !== false && getContext().chatId); } catch (e) { return false; } };
 const hasPhone = () => installed('phone', () => !!(extension_settings.rpg_phone || document.getElementById('rph-btn')));
 const hasDungeons = () => installed('dungeons', () => !!(extension_settings.rpg_dungeons || (window.RPG && window.RPG.dungeons)));
 /* The rabbit hole is a dream per character, kept under their name. Read-only, as the rest. */
@@ -1459,6 +1462,7 @@ function renderMain() {
         <button type="button" class="hub-btn" data-act="deck">${ico(I.cards, 26, '#e9dfcc', 1.5)}${esc(t('deck'))}</button>
         ${hasMap() && m.ms ? `<button type="button" class="hub-btn" data-act="rooms">${ico(I.frame, 26, '#e9dfcc', 1.5)}${esc(t('rooms'))}</button>` : ''}
         ${hasDiary() && m.dy ? `<button type="button" class="hub-btn" data-act="diary">${ico('<path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z M8 4v16"></path><path d="M11 9h5M11 12h5"></path>', 26, '#e9dfcc', 1.5)}${esc(t('diary'))}</button>` : ''}
+        ${hasCodex() ? `<button type="button" class="hub-btn" data-act="codex">${ico('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"></path><path d="M12 8.5l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2L9 10.8l2-.3z"></path>', 26, '#e9dfcc', 1.5)}${esc(t('codex'))}</button>` : ''}
         <button type="button" class="hub-btn" data-act="persona">${ico(I.user, 26, '#e9dfcc', 1.5)}${esc(t('you'))}</button>
     </nav>
     ${m.bg && m.bg.name ? `<div class="hub-bgnote hub-ell">${esc(t('bg_from', { name: m.bg.name }))}</div>` : ''}`;
@@ -3163,6 +3167,7 @@ function onClick(e) {
             break;
         }
         case 'phone': openPhoneHere(); break;
+        case 'codex': closeHub().then(() => { const m = document.getElementById('codex-modal'); if (m && !m.classList.contains('visible')) document.getElementById('codex-btn')?.click(); }); break;
         case 'dungeons': openDungeonsHere(); break;
         case 'settings': closeHub().then(() => {
             const d = openStDrawer('#extensions-settings-button');
