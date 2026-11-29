@@ -3444,7 +3444,34 @@ function renderTopButton() {
     ic.title = t('open_menu');
     ic.setAttribute('aria-label', t('open_menu'));
     b.style.display = settings.enabled ? '' : 'none';
+    fitTopBar(); watchTopBar();
     return true;
+}
+// (1.10.1) the top bar on a narrow phone: the crown must not push the page sideways
+function fitTopBar() {
+    const bar = document.getElementById('top-settings-holder');
+    if (!bar) return;
+    const crown = document.getElementById('rpg-hub-top');
+    bar.style.removeProperty('--topBarIconSize');
+    const on = !!crown && crown.style.display !== 'none' && window.innerWidth <= 480;
+    bar.classList.toggle('rhub-fit', on);
+    if (!on) return;
+    const icons = [...bar.querySelectorAll(':scope > .drawer .drawer-icon')].filter(i => i.getClientRects().length);
+    const used = icons.reduce((w, i) => w + i.getBoundingClientRect().width, 0);
+    const room = bar.clientWidth - 2;
+    if (!icons.length || used <= room) return;
+    const now = parseFloat(getComputedStyle(icons[0]).fontSize) || 30;
+    bar.style.setProperty('--topBarIconSize', Math.max(16, Math.floor(now * room / used)) + 'px');
+}
+let fitTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitTopBar, 150); });
+// another extension can add its own icon to the bar later: fitted again then (children only, no attribute churn)
+let fitWatch = null;
+function watchTopBar() {
+    const bar = document.getElementById('top-settings-holder');
+    if (!bar || fitWatch) return;
+    fitWatch = new MutationObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(fitTopBar, 150); });
+    fitWatch.observe(bar, { childList: true });
 }
 function renderButton() {
     // the crown in the top bar is enough; the corner button is only for a layout without that bar

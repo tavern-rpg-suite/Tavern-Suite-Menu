@@ -148,3 +148,11 @@ html body #toast-container > .toast.tsm-busy .toast-message::after {
 body.rpg-hub-over #rpg-diary-modal,
 body.rpg-hub-over #rpg-map-modal { z-index: 2147483100 !important; }
 body.rpg-hub-over .rpg-pick { z-index: 2147483200 !important; }
+
+/* (1.10.1) On a narrow phone SillyTavern's own icons already fill the top bar; the crown made one more, and the
+   whole page slid sideways by a few pixels. There the bar's icons give up their side padding and, only if that is
+   still not enough, are made just small enough to fit (fitTopBar in index.js) — nothing is hidden. */
+@media (max-width: 480px) {
+    #top-settings-holder.rhub-fit > .drawer { min-width: 0; }
+    #top-settings-holder.rhub-fit .drawer-icon { padding-left: 0; padding-right: 0; }
+}
