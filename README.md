@@ -7,7 +7,7 @@ A visual-novel main menu for SillyTavern. It comes up when SillyTavern starts an
 you left off: the character who last spoke, the room you were in, what the others did while you
 were away. From here you open the chat, the deck of characters, a dossier, the diary or the map.
 
-**Version 1.10.0**
+**Version 1.10.1**
 
 ---
 
@@ -125,7 +125,7 @@ Extensions → **Tavern Suite Menu**.
 
 ## 💡 Notes
 
-* The menu is drawn for desktop. It scales to the window and keeps its proportions.
+* On desktop, the menu scales cleanly to the window and keeps its proportions. On phones and narrow portrait screens, it switches to a scrollable mobile layout.
 * It lives in its own shadow root, so a SillyTavern theme cannot recolour or shift it.
 * The fonts ship with the extension (Playfair Display SC, Cormorant Garamond, Caveat, PT Mono —
   SIL Open Font License, see `fonts/OFL.txt`), so nothing is fetched from the internet.
