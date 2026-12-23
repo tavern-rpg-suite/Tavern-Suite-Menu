@@ -9,7 +9,7 @@ import {
     entityKey, entityOf, entityByKey, recShown, clearScreenDrafts,
 } from './state.js';
 import {
-    isOff, roomsOf, hasPicture, roomPicture, pickSprite, ensureChat,
+    isOff, roomsOf, hasPicture, roomPicture, pickSprite, openEntity, ensureChat,
     markSeen, markHeardOpen,
 } from './suite.js';
 import { tagNew, tagDelete } from './tags.js';
