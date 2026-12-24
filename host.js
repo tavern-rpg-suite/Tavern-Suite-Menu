@@ -14,6 +14,12 @@ export function isMobileViewport() {
     return window.innerWidth <= 760 || (window.innerWidth <= 900 && window.innerHeight > window.innerWidth);
 }
 
+export function isCalm() {
+    try {
+        return rt.settings.motion === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return rt.settings.motion === 'calm'; }
+}
+
 export function fit() {
     if (!rt.stageEl || !rt.isOpen) return;
     const mob = isMobileViewport();
@@ -31,6 +37,52 @@ export function fit() {
 function scheduleFit() {
     if (!rt.isOpen || rt.fitRaf) return;
     rt.fitRaf = requestAnimationFrame(() => { rt.fitRaf = 0; fit(); });
+}
+
+/* A short-lived copy of the previous screen that slides out while the next one slides in. */
+function makeGhost() {
+    if (!rt.screenSlot) return null;
+    const src = rt.screenSlot.querySelector('.hub-screen:not(.hub-screen--ghost)');
+    if (!src) return null;
+    const g = src.cloneNode(true);
+    g.classList.remove('enter', 'enter-fwd', 'enter-back');
+    g.classList.add('hub-screen--ghost');
+    g.setAttribute('aria-hidden', 'true');
+    g.inert = true;
+    g.style.pointerEvents = 'none';
+    return g;
+}
+
+function dropGhost() {
+    clearTimeout(rt.ghostTimer);
+    rt.ghostTimer = 0;
+    if (rt.ghostEl) { rt.ghostEl.remove(); rt.ghostEl = null; }
+}
+
+export function clearPanelLeave() {
+    clearTimeout(rt.panelLeaveTimer);
+    rt.panelLeaveTimer = 0;
+    rt.panelLeaveSeq += 1;
+}
+
+/* Close a panel with a short exit instead of tearing it off the screen. */
+function hidePanelAnimated() {
+    const slot = rt.panelSlot;
+    rt.lastPanelName = '';
+    rt.lastPnKey = '';
+    rt.lastOverlay = overlayKey();
+    const veil = slot && slot.querySelector('.hub-veil.pn');
+    if (!veil) { if (slot) slot.innerHTML = ''; return; }
+    if (isCalm()) { slot.replaceChildren(); return; }
+    if (veil.classList.contains('pn-leaving')) return;
+    veil.inert = true;
+    veil.classList.add('pn-leaving');
+    const seq = ++rt.panelLeaveSeq;
+    clearTimeout(rt.panelLeaveTimer);
+    rt.panelLeaveTimer = setTimeout(() => {
+        rt.panelLeaveTimer = 0;
+        if (seq === rt.panelLeaveSeq && slot) slot.innerHTML = '';
+    }, 230);
 }
 
 export function preloadCss() {
@@ -90,7 +142,7 @@ export async function ensureHost() {
 }
 
 export function onMove(e) {
-    if (rt.isMobile || rt.settings.motion === 'calm' || view.screen !== 'main') return;
+    if (rt.isMobile || view.screen !== 'main' || rt.hubEl.classList.contains('calm')) return;
     rt.pX = e.clientX / window.innerWidth - 0.5;
     rt.pY = e.clientY / window.innerHeight - 0.5;
     if (rt.pRaf) return;
@@ -104,27 +156,53 @@ export function parallax(x, y) {
 }
 
 export function setBackground(url) {
-    const im = rt.hubEl && rt.hubEl.querySelector('.hub-bgimg');
+    const im = rt.backEl?.querySelector('.hub-bgimg:last-child');
     if (!im) return;
-    if (!url) { im.classList.remove('on'); im.removeAttribute('src'); return; }
-    if (im.getAttribute('src') === url) { im.classList.add('on'); return; }
-    im.classList.remove('on');
-    im.onload = () => { if (im.getAttribute('src') === url) im.classList.add('on'); };
-    im.onerror = () => { if (im.getAttribute('src') === url) im.classList.remove('on'); };
-    im.src = url;
+    url = url || '';
+    if (url === rt.bgUrl) return;
+    const seq = ++rt.bgSeq;
+    rt.bgUrl = url;
+    if (!url) {
+        rt.backEl.querySelectorAll('.hub-bgimg').forEach(layer => layer.classList.remove('on', 'hub-bgimg--arriving'));
+        return;
+    }
+    if (im.getAttribute('src') === url && im.complete && im.naturalWidth) { im.classList.add('on'); return; }
+    const next = new Image();
+    next.className = 'hub-bgimg';
+    next.alt = '';
+    next.draggable = false;
+    next.onload = () => {
+        if (seq !== rt.bgSeq) return;
+        im.after(next);
+        if (isCalm()) { next.classList.add('on'); im.remove(); return; }
+        next.classList.add('on', 'hub-bgimg--arriving');
+        setTimeout(() => { im.remove(); next.classList.remove('hub-bgimg--arriving'); }, 380);
+    };
+    next.onerror = () => { if (seq === rt.bgSeq) rt.bgUrl = ''; };
+    next.src = url;
 }
 
 export async function openHub(screen) {
-    if (!rt.settings.enabled) return;
+    if (!rt.settings.enabled || rt.isOpen || view.opening || rt.leaveTimer) return;
     await ensureHost();
-    if (rt.leaveTimer) { clearTimeout(rt.leaveTimer); rt.leaveTimer = 0; rt.hubEl.classList.remove('leaving'); }
+    if (!rt.settings.enabled || rt.isOpen) return;
+    dropGhost();
+    clearPanelLeave();
+    if (rt.toastTimer) { clearTimeout(rt.toastTimer); rt.toastTimer = 0; }
+    if (rt.toastEl) { rt.toastEl.remove(); rt.toastEl = null; }
+    rt.toastBusy = false;
     rt.lastFocus = document.activeElement;
     clearScreenDrafts();
     view.screen = screen || 'main';
     view.panel = null;
+    rt.lastScreen = '';
+    rt.lastDepth = 0;
     rt.lastPanelName = '';
     rt.lastPnKey = '';
-    rt.hubEl.classList.toggle('calm', rt.settings.motion === 'calm');
+    rt.lastOverlay = '';
+    rt.bgUrl = '';
+    rt.bgSeq += 1;
+    rt.hubEl.classList.toggle('calm', isCalm());
     rt.hubEl.style.setProperty('--accent', rt.settings.accent);
     rt.host.classList.add('rpg-hub-open');
     document.body.classList.add('rpg-hub-lock');
@@ -139,23 +217,26 @@ export async function openHub(screen) {
 export function closeHub() {
     if (!rt.host || !rt.isOpen) return Promise.resolve();
     rt.lastScreen = '';
+    rt.lastDepth = 0;
     rt.lastPanelName = '';
     rt.lastPnKey = '';
+    rt.lastOverlay = '';
     rt.isOpen = false;
     window.removeEventListener('keydown', hooks.onKey, true);
     if (hooks.stopWatchers) hooks.stopWatchers();
     phoneMode(false);
     document.body.classList.remove('rpg-hub-over');
     clearScreenDrafts();
+    dropGhost();
+    clearPanelLeave();
     view.panel = null;
     view.ce = null;
     view.ge = null;
-    view.torn = false;
+    if (rt.toastBusy) clearToast();
     if (rt.panelSlot) rt.panelSlot.innerHTML = '';
-    if (rt.tearTimer) { clearTimeout(rt.tearTimer); rt.tearTimer = 0; }
     if (rt.pRaf) { cancelAnimationFrame(rt.pRaf); rt.pRaf = 0; }
     if (rt.fitRaf) { cancelAnimationFrame(rt.fitRaf); rt.fitRaf = 0; }
-    const calm = rt.settings.motion === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const calm = isCalm();
     return new Promise(resolve => {
         const done = () => {
             rt.leaveTimer = 0;
@@ -373,79 +454,141 @@ function restoreScroll(saved) {
     } catch (e) { /* ignore */ }
 }
 
-const overlayKey = () => [view.pop || '', view.hopen || '', view.pzoom ?? '', (view.ce && view.ce.open) || '', (view.yedit && view.yedit.open) || ''].join('|');
+const overlayKey = () => [view.pop || '', view.hopen || '', view.pzoom ?? '', (view.ce && view.ce.open) || '', (view.yedit && view.yedit.open) || '', view.opening ? 'o' : ''].join('|');
 
-export function render(opts) {
-    if (!rt.stageEl || !rt.screenSlot || !rt.panelSlot) return;
-    const panelOnly = !!(opts && opts.panelOnly && rt.screenSlot.firstElementChild);
-    if (panelOnly) {
-        if (!view.panel) {
-            rt.panelSlot.innerHTML = '';
-            rt.lastPanelName = '';
-            rt.lastPnKey = '';
-            rt.lastOverlay = overlayKey();
-            return;
-        }
-        rt.lastOverlay = overlayKey();
-        if (view.panel === rt.lastPanelName && hooks.patchPanel) {
-            const patched = hooks.patchPanel(rt.panelSlot);
-            if (patched) {
-                if (patched.pageChanged && view.panel === 'rooms' && hooks.hydrateRooms) hooks.hydrateRooms();
-                if (view.panel === 'heard' && view.hopen && hooks.fitReader) hooks.fitReader();
-                return;
-            }
-        }
-        rt.panelSlot.innerHTML = hooks.renderPanel ? hooks.renderPanel() : '';
+function depthOf(screen) {
+    if (screen === 'main') return 0;
+    if (screen === 'deck' || screen === 'you' || screen === 'diary' || screen === 'map') return 1;
+    if (screen === 'group') return view.groupFrom === 'main' ? 1 : 2;
+    if (screen === 'party') return view.partyFrom === 'group' ? depthOf('group') + 1 : 2;
+    if (screen === 'dossier') return view.dossierFrom === 'main' ? 1 : view.dossierFrom === 'group' ? depthOf('group') + 1 : 2;
+    if (screen === 'char') return view.ceFrom === 'dossier' ? depthOf('dossier') + 1 : 2;
+    return 1;
+}
+
+function syncPanel() {
+    rt.screenSlot.inert = Boolean(view.panel);
+    if (!view.panel) {
+        const previous = rt.lastPanelName;
+        if (rt.panelSlot.firstElementChild) hidePanelAnimated();
+        if (previous) rt.screenSlot.querySelector(`[data-act="${previous}"]`)?.focus({ preventScroll: true });
+        rt.lastPanelName = '';
+        rt.lastPnKey = '';
+        return;
+    }
+    clearPanelLeave();
+    /* a panel opening again while its previous copy is still leaving: remove the old copy first */
+    const stale = rt.panelSlot.querySelector('.hub-veil.pn-leaving');
+    if (stale) stale.remove();
+    if (view.panel === rt.lastPanelName && hooks.patchPanel && hooks.patchPanel(rt.panelSlot)) {
         if (view.panel === 'rooms' && hooks.hydrateRooms) hooks.hydrateRooms();
         if (view.panel === 'heard' && view.hopen && hooks.fitReader) hooks.fitReader();
+        return;
+    }
+    rt.panelSlot.innerHTML = hooks.renderPanel ? hooks.renderPanel() : '';
+    rt.panelSlot.querySelector('.pn-x')?.focus({ preventScroll: true });
+    if (view.panel === 'rooms' && hooks.hydrateRooms) hooks.hydrateRooms();
+    if (view.panel === 'heard' && view.hopen && hooks.fitReader) hooks.fitReader();
+}
+
+export function render(opts) {
+    if (!rt.isOpen || !rt.stageEl || !rt.screenSlot || !rt.panelSlot) return;
+    const panelOnly = !!(opts && opts.panelOnly && rt.screenSlot.firstElementChild);
+    if (panelOnly) {
+        const nextOverlay = overlayKey();
+        rt.stageEl.classList.toggle('quiet-ov', nextOverlay === rt.lastOverlay);
+        rt.lastOverlay = nextOverlay;
+        syncPanel();
         return;
     }
 
     rt.hubEl.style.setProperty('--accent', rt.settings.accent);
     const html = hooks.renderScreen ? hooks.renderScreen(view.screen) : '';
-    const enter = view.screen !== rt.lastScreen;
+    const prevScreen = rt.lastScreen;
+    const enter = view.screen !== prevScreen;
+    const hadPrev = !!prevScreen && !!rt.screenSlot.firstElementChild;
+    const oldDepth = rt.lastDepth;
+    const newDepth = depthOf(view.screen);
+    const dir = newDepth < oldDepth ? 'back' : 'fwd';
     rt.lastScreen = view.screen;
+    rt.lastDepth = newDepth;
     const ov = overlayKey();
     const sameOv = ov === rt.lastOverlay;
     rt.lastOverlay = ov;
     const scroll = enter || !sameOv ? [] : grabScroll();
     rt.stageEl.classList.toggle('quiet', !enter);
     rt.stageEl.classList.toggle('quiet-ov', sameOv);
-    rt.screenSlot.innerHTML = `<div class="hub-screen${enter ? ' enter' : ''}">${html}</div>`;
-    if (!view.panel) {
-        if (rt.panelSlot.firstChild) rt.panelSlot.innerHTML = '';
-        rt.lastPanelName = '';
-        rt.lastPnKey = '';
-    } else if (view.panel === rt.lastPanelName && hooks.patchPanel && hooks.patchPanel(rt.panelSlot)) {
-        if (view.panel === 'rooms' && hooks.hydrateRooms) hooks.hydrateRooms();
-        if (view.panel === 'heard' && view.hopen && hooks.fitReader) hooks.fitReader();
-    } else {
-        rt.panelSlot.innerHTML = hooks.renderPanel ? hooks.renderPanel() : '';
-        if (view.panel === 'rooms' && hooks.hydrateRooms) hooks.hydrateRooms();
-        if (view.panel === 'heard' && view.hopen && hooks.fitReader) hooks.fitReader();
-    }
-    if (view.screen !== 'dossier' && rt.model) setBackground(rt.model.bg ? rt.model.bg.url : '');
-    if (view.screen === 'map' && hooks.hydrateMapRoom) hooks.hydrateMapRoom();
-    const art = view.screen === 'main' && rt.screenSlot.querySelector('img[data-dng-art]');
-    if (art) dungeonsPicture(art.getAttribute('data-dng-art')).then(u => { if (u && art.isConnected) { art.src = u; art.classList.add('on'); } });
-    rt.hubEl.scrollTop = 0; rt.hubEl.scrollLeft = 0;
-    if (enter || !rt.isMobile) { rt.stageEl.scrollTop = 0; rt.stageEl.scrollLeft = 0; }
-    restoreScroll(scroll);
-    rt.actorEl = view.screen === 'main' ? rt.screenSlot.querySelector('.hub-actor') : null;
-    if (rt.actorEl && (rt.pX || rt.pY) && !rt.isMobile && rt.settings.motion !== 'calm') {
-        rt.actorEl.style.transform = `translate(${(rt.pX * 14).toFixed(1)}px, ${(rt.pY * 6).toFixed(1)}px)`;
-    }
-    if (!rt.root.activeElement) rt.hubEl.focus({ preventScroll: true });
+
+    const paint = () => {
+        const useSlide = enter && hadPrev && !view.panel && !isCalm();
+            const ghost = useSlide && !rt.isMobile ? makeGhost() : null;
+        const enterCls = enter ? (useSlide ? ` enter-${dir}` : ' enter') : '';
+        rt.screenSlot.innerHTML = `<div class="hub-screen${enterCls}">${html}</div>`;
+        if (ghost) {
+            dropGhost();
+            ghost.classList.add(dir === 'back' ? 'out-back' : 'out-fwd');
+            rt.screenSlot.appendChild(ghost);
+            rt.ghostEl = ghost;
+            rt.ghostTimer = setTimeout(() => {
+                const g = rt.ghostEl === ghost ? ghost : null;
+                rt.ghostEl = null; rt.ghostTimer = 0;
+                if (g) g.remove();
+            }, 300);
+        } else {
+            dropGhost();
+        }
+    };
+
+    const afterPaint = () => {
+        syncPanel();
+        if (view.screen !== 'dossier' && rt.model) setBackground(rt.model.bg ? rt.model.bg.url : '');
+        if (view.screen === 'map' && hooks.hydrateMapRoom) hooks.hydrateMapRoom();
+        const art = view.screen === 'main' && rt.screenSlot.querySelector('img[data-dng-art]');
+        if (art) dungeonsPicture(art.getAttribute('data-dng-art')).then(u => { if (u && art.isConnected) { art.src = u; art.classList.add('on'); } });
+        rt.hubEl.scrollTop = 0; rt.hubEl.scrollLeft = 0;
+        if (enter || !rt.isMobile) { rt.stageEl.scrollTop = 0; rt.stageEl.scrollLeft = 0; }
+        restoreScroll(scroll);
+        rt.actorEl = view.screen === 'main' ? rt.screenSlot.querySelector('.hub-actor') : null;
+        if (rt.actorEl && (rt.pX || rt.pY) && !rt.isMobile && rt.settings.motion !== 'calm') {
+            rt.actorEl.style.transform = `translate(${(rt.pX * 14).toFixed(1)}px, ${(rt.pY * 6).toFixed(1)}px)`;
+        }
+        if (!rt.root.activeElement) rt.hubEl.focus({ preventScroll: true });
+    };
+
+    paint();
+    afterPaint();
 }
 
-export function toast(text) {
-    if (!rt.stageEl) return;
-    const old = rt.stageEl.querySelector('.hub-toast');
-    if (old) old.remove();
+/* A toast lives until its action settles (or its own timer runs out) — a stuck "Opening…" is always cleared. */
+export function toast(text, ttlMs) {
+    if (!rt.isOpen || !rt.stageEl) return;
+    if (rt.toastEl) { rt.toastEl.remove(); rt.toastEl = null; }
+    clearTimeout(rt.toastTimer);
+    rt.toastTimer = 0;
     const d = document.createElement('div');
     d.className = 'hub-toast';
     d.setAttribute('role', 'status');
     d.textContent = text;
     rt.stageEl.appendChild(d);
-    setTimeout(() => d.remove(), 2600);
+    rt.toastEl = d;
+    rt.toastBusy = /(…|\.\.\.)$/.test(String(text || '').trim());
+    const hide = () => {
+        if (rt.toastEl !== d) return;
+        d.classList.add('out');
+        setTimeout(() => { if (rt.toastEl === d) rt.toastEl = null; d.remove(); }, 200);
+    };
+    rt.toastTimer = setTimeout(hide, ttlMs || (rt.toastBusy ? 15000 : 2600));
+}
+
+export function clearToast() {
+    clearTimeout(rt.toastTimer);
+    rt.toastTimer = 0;
+    rt.toastBusy = false;
+    const d = rt.toastEl;
+    rt.toastEl = null;
+    if (!d) return;
+    if (isCalm()) { d.remove(); return; }
+    d.classList.add('out');
+    d.setAttribute('aria-hidden', 'true');
+    setTimeout(() => d.remove(), 200);
 }

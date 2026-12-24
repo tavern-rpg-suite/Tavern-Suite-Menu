@@ -122,28 +122,31 @@ export function calZoom(e, i) {
 function buildPanelState() {
     const m = rt.model || {};
     const p = view.panel;
-    let title = '', lead = '', items = [], cls = p, unit = 1, tabs = '', over = '', calEv = null, tabCounts = null, htab = 'all';
+    let title = '', lead = '', items = [], renderItem, cls = p, unit = 1, tabs = '', over = '', calEv = null, tabCounts = null, htab = 'all';
     if (p === 'chronicle') {
         title = t('chronicle'); lead = t('p_chron_lead');
-        items = (m.chron || []).map((c, i) => `
+        items = m.chron || [];
+        renderItem = (c, i) => `
             <div class="pn-note ${i % 2 ? 'r' : 'l'}" style="--tilt:${tilt(i, [-1.6, 1.2, -0.8, 1.8, -1.2])}deg;animation-delay:${(i % 6) * 0.06}s">
                 <span class="pin"></span>
                 <div class="who">${c.names.map(n => faceOf(n, 34)).join('')}<span class="nm">${esc(c.names.join(', '))}</span></div>
                 <div class="tx">${esc(c.text)}</div>
                 ${c.when ? `<span class="stamp">${esc(c.when)}</span>` : ''}
-            </div>`);
+            </div>`;
         unit = PANEL_PER.chronicle;
     } else if (p === 'calendar') {
         title = t('calendar'); lead = t('p_cal_lead');
         calEv = (m.dy && Array.isArray(m.dy.events) ? m.dy.events : []).filter(Boolean).slice().sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
-        items = calEv.map((e, i) => calCell(e, i));
+        items = calEv;
+        renderItem = calCell;
         unit = PANEL_PER.calendar;
     } else if (p === 'heard') {
         title = t('heard'); lead = t('p_heard_lead');
         const hl = heardList(m);
         htab = hl.tab;
         const opened = heardOpened();
-        items = hl.list.map((x, i) => heardCard(x, i, opened));
+        items = hl.list;
+        renderItem = (x, i) => heardCard(x, i, opened);
         unit = HEARD_PER;
         tabCounts = {
             all: hl.all.length,
@@ -154,8 +157,8 @@ function buildPanelState() {
         over = view.hopen ? heardReader(m) : '';
     } else if (p === 'gifts') {
         title = t('gifts'); lead = t('p_gifts_lead');
-        const gs = (m.dy && Array.isArray(m.dy.gifts) ? m.dy.gifts : []).filter(Boolean).slice().reverse();
-        items = gs.map((g, i) => {
+        items = (m.dy && Array.isArray(m.dy.gifts) ? m.dy.gifts : []).filter(Boolean).reverse();
+        renderItem = (g, i) => {
             const got = g.dir === '←';
             const pic = safeUrl(g.portrait || '');
             return `<div class="pn-tagwrap" style="--tilt:${tilt(i, [-4, 3, -2, 4.2, -3])}deg;animation-delay:${(i % 4) * 0.08}s"><div class="pn-swing"><span class="string"></span><div class="pn-tag${got ? ' got' : ''}">
@@ -167,11 +170,12 @@ function buildPanelState() {
                 ${g.why ? `<div class="tx">${esc(g.why)}</div>` : ''}
                 ${g.when ? `<div class="wh">${esc(g.when)}</div>` : ''}
             </div></div></div>`;
-        });
+        };
         unit = PANEL_PER.gifts;
     } else if (p === 'recent') {
         title = t('meetings'); lead = t('p_recent_lead');
-        items = (m.rec || []).filter(recShown).map(r => ({ r, e: entityOf(r) })).filter(x => x.e).slice(0, 24).map(({ r, e }, i) => {
+        items = (m.rec || []).filter(recShown).map(r => ({ r, e: entityOf(r) })).filter(x => x.e).slice(0, 24);
+        renderItem = ({ r, e }, i) => {
             const nm = e.kind === 'group' ? e.g.name : e.ch.name;
             const pic = e.kind === 'group' ? (groupPicture(e.g) || avatarUrl((membersOf(e.g)[0] || {}).avatar)) : avatarUrl(e.ch.avatar);
             const sn = rt.settings.snaps[r.file_id];
@@ -183,16 +187,18 @@ function buildPanelState() {
                 <span class="ms">${esc(ms)}</span>
                 <span class="dt">${esc(fmtDate(r.last))}</span>
             </button>`;
-        });
+        };
         unit = PANEL_PER.recent;
     } else if (p === 'rooms') {
         title = t('rooms'); lead = t('p_rooms_lead');
-        items = roomsOf(m.ms).filter(r => hasPicture(r.sub)).map((r, i) => `<button type="button" class="hub-btn hub-room" data-act="pick-room" data-i="${i}" title="${esc([r.map, r.loc || r.block, r.room].filter(Boolean).join(' · '))}" style="animation-delay:${(i % 8) * 0.04}s"><img class="ph" data-room="${i}" alt="" draggable="false"><span class="cap">${esc(r.room)}</span></button>`);
+        items = roomsOf(m.ms).filter(r => hasPicture(r.sub));
+        renderItem = (r, i) => `<button type="button" class="hub-btn hub-room" data-act="pick-room" data-i="${i}" title="${esc([r.map, r.loc || r.block, r.room].filter(Boolean).join(' · '))}" style="animation-delay:${(i % 8) * 0.04}s"><img class="ph" data-room="${i}" alt="" draggable="false"><span class="cap">${esc(r.room)}</span></button>`;
         unit = PANEL_PER.rooms;
     }
     const pages = Math.max(1, Math.ceil(items.length / unit));
     view.pp = Math.max(0, Math.min(pages - 1, view.pp || 0));
-    const shown = items.slice(view.pp * unit, view.pp * unit + unit);
+    const start = view.pp * unit;
+    const shown = items.slice(start, start + unit).map((item, i) => renderItem(item, start + i));
     const key = [p, view.pp, view.htab || ''].join('|');
     let pageHtml;
     if (p === 'calendar') {
@@ -257,13 +263,11 @@ export function patchPanel(panelSlot) {
         });
     }
 
-    if (pageChanged) {
-        veil.classList.remove('still');
+    if (pageChanged || s.p === 'recent') {
+        veil.classList.toggle('still', !pageChanged);
         pageEl.setAttribute('data-page', String(view.pp));
         pageEl.innerHTML = s.pageHtml;
-        pageEl.classList.remove('swapping');
-        void pageEl.offsetWidth;
-        pageEl.classList.add('swapping');
+        pageEl.classList.toggle('swapping', pageChanged);
         pagerSlot.innerHTML = s.pager;
         overSlot.innerHTML = s.over;
         return { pageChanged: true };

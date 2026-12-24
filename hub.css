@@ -31,6 +31,7 @@ img { display: block; }
 .hub-backdrop { position: absolute; inset: -40px; transition: transform .6s ease-out; }
 .hub-backdrop .hub-bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s ease; animation: hubDrift 38s ease-in-out infinite; }
 .hub-backdrop .hub-bgimg.on { opacity: 1; }
+.hub-backdrop .hub-bgimg--arriving { animation: hubDrift 38s ease-in-out infinite, hubIn .36s ease-out both; }
 .hub-backdrop .hub-bgart { position: absolute; inset: 0; background: radial-gradient(ellipse at 58% 30%, #3b1a2a 0%, #1a0f17 38%, #07060a 78%); }
 .hub-backdrop .hub-bgart svg { position: absolute; left: 50%; top: 50%; width: 1520px; height: 980px; transform: translate(-50%, -50%); }
 .hub-shade { position: absolute; inset: 0; pointer-events: none;
@@ -46,12 +47,24 @@ img { display: block; }
 
 /* ---------- the stage ---------- */
 .hub-stage { position: absolute; left: 50%; top: 50%; width: 1440px; height: 900px; transform-origin: 50% 50%; overflow: clip; }
-.hub-screen { position: absolute; inset: 0; }
+.hub-screen { position: absolute; inset: 0; z-index: 1; }
 .hub-screen.enter { animation: hubScreen .35s ease-out both; }
 @keyframes hubScreen { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+/* a screen going deeper slides in from the right, a screen going back from the left; the previous one leaves the other way */
+@keyframes hubEnterFwd { from { opacity: 0; transform: translateX(46px) scale(.985) } to { opacity: 1; transform: none } }
+@keyframes hubEnterBack { from { opacity: 0; transform: translateX(-46px) scale(.985) } to { opacity: 1; transform: none } }
+@keyframes hubLeaveFwd { to { opacity: 0; transform: translateX(-34px) scale(.985) } }
+@keyframes hubLeaveBack { to { opacity: 0; transform: translateX(34px) scale(.985) } }
+.hub-screen.enter-fwd { animation: hubEnterFwd .42s cubic-bezier(.2,.9,.25,1) both; }
+.hub-screen.enter-back { animation: hubEnterBack .42s cubic-bezier(.2,.9,.25,1) both; }
+.hub-screen--ghost { pointer-events: none; z-index: 2; will-change: transform, opacity; }
+.hub-screen--ghost.out-fwd { animation: hubLeaveFwd .26s ease-in both; }
+.hub-screen--ghost.out-back { animation: hubLeaveBack .26s ease-in both; }
 .hub-btn { all: unset; cursor: pointer; box-sizing: border-box; }
 .hub-btn:focus-visible, .hub a:focus-visible { outline: 2px solid var(--gold2); outline-offset: 4px; }
 .hub-btn[disabled], .hub-btn.off { cursor: default; opacity: .4; }
+.hub-btn[aria-busy="true"] { opacity: .55; pointer-events: none; }
+.hub-stage.is-opening [data-act="continue"], .hub-stage.is-opening [data-act="start"] { cursor: progress; }
 
 .hub-paper { background-color: #ece0c6; color: #3a2418;
     background-image: radial-gradient(ellipse at 50% 40%, rgba(255,250,236,.7) 0%, rgba(255,250,236,0) 70%), repeating-linear-gradient(0deg, rgba(120,90,50,.06) 0 1px, transparent 1px 7px), radial-gradient(circle at 18% 22%, rgba(150,110,60,.18) 0 2px, transparent 3px), radial-gradient(circle at 78% 68%, rgba(150,110,60,.14) 0 2px, transparent 3px); }
@@ -121,6 +134,8 @@ img { display: block; }
 /* ---------- main: top bar ---------- */
 .hub-plate { position: absolute; left: 32px; top: 26px; display: flex; align-items: center; gap: 16px; padding: 10px 26px 10px 10px; max-width: 470px; z-index: 4;
     background: linear-gradient(90deg, rgba(20,12,18,0.92) 0%, rgba(20,12,18,0.6) 100%); border: 1px solid rgba(198,161,91,0.45); border-radius: 50px 6px 6px 50px; }
+.hub-plate, .hub-counters { animation: hubFadeDown .5s cubic-bezier(.2,.9,.25,1) both; }
+@keyframes hubFadeDown { from { opacity: 0; transform: translateY(-10px) } to { opacity: 1; transform: none } }
 .hub-medal-ring { position: relative; width: 86px; height: 86px; flex-shrink: 0; }
 .hub-medal-ring svg { position: absolute; inset: 0; }
 .hub-medal-ring .face { position: absolute; left: 13px; top: 13px; width: 60px; height: 60px; border-radius: 50%; overflow: hidden; background: linear-gradient(160deg, #5a2f45 0%, #1c1018 100%); }
@@ -129,9 +144,16 @@ img { display: block; }
 .hub-plate .where { font-size: 15px; color: var(--ink2); }
 .hub-bar { flex: 1; height: 6px; background: rgba(233,223,204,0.14); border-radius: 3px; overflow: hidden; }
 .hub-bar i { display: block; height: 6px; background: linear-gradient(90deg, var(--wine), var(--accent)); }
-.hub-counters { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); display: flex; gap: 12px; z-index: 4; }
-.hub-counter { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px 0 10px; background: rgba(20,12,18,0.88); border: 1px solid rgba(198,161,91,0.4); border-radius: 4px; font-size: 18px; white-space: nowrap; max-width: 380px; }
-.hub-counter span { overflow: hidden; text-overflow: ellipsis; }
+/* Reserve separate space for the character plate and the three top-right controls. */
+.hub-counters { position: absolute; left: 520px; right: 216px; top: 34px; display: flex; justify-content: center; flex-wrap: nowrap; gap: 10px; z-index: 4; pointer-events: none; }
+.hub-counters > * { pointer-events: auto; }
+.hub-counters { animation-delay: .06s; }
+.hub-counter { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px 0 10px; background: rgba(20,12,18,0.88); border: 1px solid rgba(198,161,91,0.4); border-radius: 4px; font-size: 18px; white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 100%; transition: border-color .2s ease, transform .2s ease; }
+.hub-counter span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hub-counter svg { flex-shrink: 0; }
+.hub-counter--when { flex-shrink: 1; }
+.hub-counter--when span { display: block; }
+button.hub-counter:hover { transform: translateY(-2px); }
 
 /* ---------- main: medallions ---------- */
 .hub-medals { position: absolute; left: 34px; top: 150px; display: flex; flex-direction: column; gap: 18px; z-index: 4; }
@@ -175,13 +197,18 @@ img { display: block; }
     background: linear-gradient(180deg, #8f1d2c 0%, #5a0f1c 100%); clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); border-left: 3px dotted #ece0c6; }
 .hub-ticket .stub small { font-size: 12px; letter-spacing: 0.14em; color: #e8c8a0; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-ticket .stub b { padding: 2px 8px; border: 1px solid #e8c8a0; font-family: var(--f-title); font-size: 14px; font-weight: 400; max-width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a stub still waiting for its picture can be empty — keep the column's rhythm so the date never rides the top edge */
+.hub-ticket .stub > span:empty { height: 22px; }
+.hub-ticket .stub { padding-bottom: 10px; }
 .hub-ticket .stub em { font-style: normal; font-family: var(--f-title); font-size: 26px; color: #ffe2a8; }
 .hub-deckcard { left: 6px; top: 192px; width: 220px; height: 268px; }
 .hub-deckcard .sheet { position: absolute; inset: 0; border: 1px solid #b89a66; }
 .hub-deckcard .top { position: absolute; inset: 0; transform: rotate(2deg); padding: 14px; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
 .hub-deckcard .slides { position: relative; width: 172px; height: 178px; margin-top: 10px; overflow: hidden; border: 2px solid var(--wine); outline: 1px solid var(--gold); outline-offset: 2px; background: #2a1d18; }
-.hub-deckcard .slides img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; opacity: 0; animation-name: hubSlide; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-fill-mode: both; }
-@keyframes hubSlide { 0% { opacity: 0; transform: scale(1.08) } 6% { opacity: 1 } 20% { opacity: 1 } 28% { opacity: 0; transform: scale(1) } 100% { opacity: 0 } }
+.hub-deckcard .slides { display: grid; place-items: center; }
+.hub-deckcard .slides img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.hub-deckcard .slide-track { position: absolute; inset: 0; animation: hubSlide var(--slide-time) steps(var(--slide-count), end) infinite; }
+@keyframes hubSlide { to { transform: translateY(calc(-100% * var(--slide-count))); } }
 .hub-folder { left: 252px; top: 196px; width: 306px; height: 150px; }
 .hub-folder .tab { position: absolute; left: 0; top: 0; width: 120px; height: 26px; background: #c8a46c; clip-path: polygon(0 100%, 10px 0, calc(100% - 10px) 0, 100% 100%); }
 .hub-folder .body { position: absolute; left: 0; right: 0; top: 22px; bottom: 0; padding: 14px 16px; border: 1px solid #b89a66; box-shadow: 0 10px 22px rgba(0,0,0,0.45); }
@@ -193,10 +220,15 @@ img { display: block; }
 .hub-small .cap { font-size: 12px; letter-spacing: 0.14em; color: #6b4a2c; text-align: center; max-width: 124px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-chron { left: 6px; top: 552px; width: 552px; height: 132px; display: flex; }
 .hub-chron .card { position: relative; flex: 1; min-width: 0; padding: 18px 22px; display: flex; align-items: center; gap: 16px; }
-.hub-chron .clock { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-right: 14px; border-right: 1.5px dashed #a8844f; flex-shrink: 0; }
+.hub-chron .clock { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-right: 14px; border-right: 1.5px dashed #a8844f; flex-shrink: 0; max-width: 118px; }
+.hub-chron .clock-time { font-family: var(--f-title); font-size: 18px; color: #6e1424; white-space: nowrap; }
+.hub-chron .clock-line { display: inline-flex; align-items: center; gap: 4px; }
+.hub-chron .clock-arrow { color: #8f1d2c; font-size: 14px; }
 .hub-chron .l1 { font-family: var(--f-hand); font-size: 22px; line-height: 1.15; }
 .hub-chron .l2 { font-family: var(--f-hand); font-size: 20px; line-height: 1.15; color: #6b4a2c; }
-.hub-chron .rib { min-width: 120px; padding: 0 22px; white-space: nowrap; flex-shrink: 0; margin-left: -10px; align-self: center; height: 50px; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #8f1d2c, #5a0f1c); color: #ffe2a8; font-family: var(--f-title); font-size: 20px; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 12px 100%, 0 50%); }
+.hub-chron .card > div:last-child { flex: 1; min-width: 0; overflow: hidden; }
+.hub-chron .rib { min-width: 132px; padding: 0 22px; white-space: nowrap; flex-shrink: 0; margin-left: -10px; align-self: center; height: 50px; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #8f1d2c, #5a0f1c); color: #ffe2a8; font-family: var(--f-title); font-size: 20px; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 12px 100%, 0 50%); }
+@media (max-width: 1440px) { .hub-chron .card > div:last-child { min-width: 0; } }
 
 .hub-dock { position: absolute; right: 32px; bottom: 22px; display: flex; gap: 26px; padding: 10px 22px; background: rgba(20,12,18,0.8); border-top: 1px solid rgba(198,161,91,0.45); z-index: 4; }
 .hub-dock .hub-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 15px; transition: transform .2s ease, color .2s ease; }
@@ -205,12 +237,9 @@ img { display: block; }
 
 /* ---------- panels (a sheet over the stage) ---------- */
 .hub-veil { position: absolute; inset: 0; background: rgba(7,6,10,0.6); z-index: 20; display: flex; align-items: center; justify-content: center; animation: hubIn .25s ease-out both; }
-.hub-sheet { position: relative; width: 760px; max-height: 760px; display: flex; flex-direction: column; padding: 28px 34px 26px; box-shadow: 0 30px 60px rgba(0,0,0,.7); animation: hubScreen .3s ease-out both; }
-.hub-sheet.wide { width: 1100px; }
-.hub-sheet h2 { margin: 0; font-family: var(--f-title); font-size: 32px; font-weight: 700; color: #3a1a14; }
-.hub-sheet .lead { font-size: 15px; color: #6b4a2c; margin: 2px 0 12px; }
-.hub-sheet .x { position: absolute; right: 18px; top: 18px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: #5a1626; }
-.hub-sheet .list { overflow: auto; padding-right: 8px; scrollbar-width: thin; scrollbar-color: #a8844f transparent; user-select: text; }
+.hub-veil.pn-leaving { animation: none; pointer-events: none; }
+.hub-veil.pn-leaving .pn-wrap { animation: pnOut .22s cubic-bezier(.4,0,1,1) both; }
+@keyframes pnOut { to { opacity: 0; transform: translateY(18px) scale(.97) } }
 
 
 
@@ -864,11 +893,21 @@ select.hub-field { max-width: 190px; min-width: 0; flex-shrink: 1; text-overflow
 .pn-page.rooms .hub-room .cap { font-size: 21px; bottom: 7px; }
 
 /* ---------- toast ---------- */
-.hub-toast { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 10px 20px; background: rgba(20,12,18,.95); border: 1px solid var(--gold); color: var(--ink); font-size: 17px; z-index: 40; animation: hubScreen .3s ease-out both; }
+.hub-toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); pointer-events: none; max-width: min(420px, calc(100% - 28px)); text-align: center; padding: 10px 20px; background: rgba(20,12,18,.95); border: 1px solid var(--gold); color: var(--ink); font-size: 17px; z-index: 40; animation: hubToastIn .28s cubic-bezier(.2,1,.3,1) both; }
+.hub-toast.out { animation: hubToastOut .2s ease-in both; }
+@keyframes hubToastIn { from { opacity: 0; transform: translate(-50%, 10px) scale(.96) } to { opacity: 1; transform: translate(-50%, 0) } }
+@keyframes hubToastOut { to { opacity: 0; transform: translate(-50%, 8px) scale(.97) } }
+
+/* ---------- performance: off-screen layers and heavy decorative loops ---------- */
+.hub.mobile .hub-fog, .hub.mobile .hub-fog2, .hub.mobile .hub-bgimg { animation: none; }
+.hub.mobile .hub-bgimg--arriving { animation: hubIn .36s ease-out both; }
+.hub-screen--ghost * { animation-play-state: paused; }
 
 /* ---------- calm motion ---------- */
 .hub.calm *, .hub.calm *::before, .hub.calm *::after { animation: none !important; transition: none !important; }
 .hub.calm .hub-bgimg.on { opacity: 1; }
+.hub.calm .hub-toast.out { opacity: 0; }
+.hub.calm .hub-screen--ghost { display: none; }
 @media (prefers-reduced-motion: reduce) {
     .hub *, .hub *::before, .hub *::after { animation: none !important; transition: none !important; }
 }
@@ -1065,6 +1104,7 @@ select.hub-field { max-width: 190px; min-width: 0; flex-shrink: 1; text-overflow
 .hub-stage.quiet-ov .hub-pop, .hub-stage.quiet-ov .fs-veil, .hub-stage.quiet-ov .fs-open,
 .hub-stage.quiet-ov .cal-zoom, .hub-stage.quiet-ov .cal-zoom .card,
 .hub-stage.quiet-ov .hr-read, .hub-stage.quiet-ov .hr-paper, .hub-stage.quiet-ov .hr-scene, .hub-stage.quiet-ov .hr-scene .ln { animation: none; }
+.hub-stage.quiet .hub-chron .clock-time, .hub-stage.quiet .hub-plate, .hub-stage.quiet .hub-counters { animation: none; }
 .hub-stage.quiet-ov .hr-crack, .hub-stage.quiet-ov .hr-hole { display: none; }
 button.hub-counter { cursor: pointer; color: inherit; font: inherit; }
 button.hub-counter:hover, button.hub-counter:focus-visible { border-color: rgba(198,161,91,0.85); outline: none; }
@@ -1097,6 +1137,10 @@ button.hub-counter:disabled { cursor: default; opacity: .7; }
     overflow-y: auto; overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
 }
+.hub.mobile .hub-screen.enter, .hub.mobile .hub-screen.enter-fwd, .hub.mobile .hub-screen.enter-back {
+    animation: hubIn .24s ease-out both;
+}
+.hub.mobile .hub-screen--ghost { display: none; }
 .hub.mobile .hub-screen {
     position: relative; inset: auto;
     min-height: 100%;
@@ -1137,7 +1181,9 @@ button.hub-counter:disabled { cursor: default; opacity: .7; }
 
 .hub.mobile .hub-counters {
     position: static; transform: none;
-    flex-wrap: wrap; gap: 8px; order: 2;
+    left: auto; right: auto; top: auto;
+    flex-wrap: wrap; justify-content: flex-start; gap: 8px; order: 2;
+    pointer-events: auto;
 }
 .hub.mobile .hub-counter {
     height: 36px; padding: 0 12px 0 8px; gap: 6px;
@@ -1219,6 +1265,7 @@ button.hub-counter:disabled { cursor: default; opacity: .7; }
 .hub.mobile .hub-chron .clock span { font-size: 13px !important; }
 .hub.mobile .hub-chron .l1 { font-size: 17px; }
 .hub.mobile .hub-chron .l2 { font-size: 15px; }
+.hub.mobile .hub-chron .clock-time { font-size: 13px !important; }
 .hub.mobile .hub-chron .rib { min-width: 82px; padding: 0 12px; height: 40px; font-size: 14px; margin-left: -6px; }
 
 .hub.mobile .hub-medals {

@@ -57,7 +57,10 @@ export function renderMain() {
         </div>` : '';
 
     const counters = [];
-    if (m.scene && (m.scene.date || m.scene.time)) counters.push(`<div class="hub-counter">${ico(I.clock, 24, rt.settings.accent)}<span>${esc(clip([m.scene.date, m.scene.time].filter(Boolean).join(' · '), 44))}</span></div>`);
+    if (m.scene && (m.scene.date || m.scene.time)) {
+        const when = [m.scene.date, m.scene.time].filter(Boolean).join(' · ');
+        counters.push(`<div class="hub-counter hub-counter--when" title="${esc(when)}">${ico(I.clock, 24, rt.settings.accent)}<span>${esc(clip(when, 44))}</span></div>`);
+    }
     if (phoneHere()) counters.push(`<button type="button" class="hub-btn hub-counter" data-act="phone" title="${esc(t('phone'))}" ${m.chatId ? '' : 'disabled'}>${ico(I.mail, 24, rt.settings.accent)}<span>${esc(t('letters', { n: phoneUnread() }))}</span></button>`);
     if (hasMap() && m.ms && !isOff('rpg_map_engine')) counters.push(`<button type="button" class="hub-btn hub-counter" data-act="heard" title="${esc(t('heard'))}">${ico(I.key, 24, rt.settings.accent)}<span>${esc(t('secrets', { n: m.heard.length }))}</span></button>`);
 
@@ -71,7 +74,8 @@ export function renderMain() {
     const chars = ctx.characters || [];
     const deckN = chars.filter(c => isShown('c:' + c.avatar)).length + (ctx.groups || []).filter(g => isShown('g:' + g.id)).length;
     const deckFaces = chars.filter(c => (!f || c.avatar !== f.avatar) && isShown('c:' + c.avatar)).sort((a, b) => (Number(b.date_last_chat) || 0) - (Number(a.date_last_chat) || 0)).slice(0, 5);
-    const slideAt = ((Date.now() - rt.slideStart) / 1000) % Math.max(1, deckFaces.length * 3.5);
+    const slideSeconds = 3.5;
+    const slideAt = ((Date.now() - rt.slideStart) / 1000) % Math.max(1, deckFaces.length * slideSeconds);
     const from = m.here ? (m.here.loc || m.here.block || m.here.map) : (m.scene && m.scene.location) || '';
     const to = m.here ? m.here.room : '';
     const stubTop = (m.scene && m.scene.date) || fmtDate(m.rec[0] && m.rec[0].last) || '';
@@ -87,6 +91,12 @@ export function renderMain() {
     const ch1 = m.chron[0], ch2 = m.chron[1];
     const chronLine = c => c ? `${c.names.join(', ')}: ${c.text}` : '';
     const noChat = !m.chatId;
+    /* "15:30 → 15:50" is split so the arrow never falls off at the edge of the tile */
+    const chronTime = String(m.scene?.time || '').trim();
+    const timeRange = chronTime.match(/^(\d{1,2}:\d{2})\s*(?:→|->|–|—|-|to)\s*(\d{1,2}:\d{2})$/i);
+    const chronTimeHtml = timeRange
+        ? `<span class="clock-line">${esc(timeRange[1])} <span class="clock-arrow">→</span> ${esc(timeRange[2])}</span>`
+        : `<span class="clock-line">${esc(clip(chronTime, 12))}</span>`;
 
     return `
     <div class="hub-rays"></div>
@@ -112,7 +122,7 @@ export function renderMain() {
         <div class="hub-star" style="left:250px;top:168px;animation-delay:-1.4s">${SPARK(12)}</div>
         <div class="hub-star" style="left:540px;top:410px;animation-delay:-2.2s">${SPARK(14)}</div>
 
-        <button type="button" class="hub-btn hub-tile hub-cta hub-ticket${noChat ? ' off' : ''}${view.torn ? ' tearing torn' : ''}" data-act="continue" aria-label="${esc(t('continue'))}">
+        <button type="button" class="hub-btn hub-tile hub-cta hub-ticket" data-act="continue" aria-label="${esc(t('continue'))}" ${noChat ? 'disabled' : ''} title="${esc([from, to].filter(Boolean).join(' · '))}">
             <div class="main hub-paper hub-cut">
                 <div class="hub-inner"></div>
                 <div style="display:flex;align-items:center;gap:12px">${GEM}<span class="go">${esc(t('continue'))}</span>${GEM}</div>
@@ -133,7 +143,7 @@ export function renderMain() {
             <div class="top hub-paper hub-cut">
                 <div class="hub-inner"></div>
                 <span class="hub-ribbon" style="padding:4px 22px;background:#c9a46a;color:#3a1a14;font-family:var(--f-title);font-size:20px;border:1px solid #8a6a3a">${esc(t('deck'))}</span>
-                <div class="slides">${deckFaces.map((c, i) => `<img src="${esc(thumbUrl(c.avatar))}" alt="" loading="lazy" decoding="async" draggable="false" style="animation-duration:${deckFaces.length * 3.5}s;animation-delay:${(i * 3.5 - slideAt).toFixed(2)}s${deckFaces.length === 1 ? ';animation:none;opacity:1' : ''}">`).join('')}</div>
+                <div class="slides">${deckFaces.length < 2 ? (deckFaces[0] ? img(thumbUrl(deckFaces[0].avatar)) : ico(I.cards, 52)) : `<div class="slide-track" style="--slide-time:${deckFaces.length * slideSeconds}s;--slide-count:${deckFaces.length};animation-delay:${-slideAt}s">${deckFaces.map(c => img(thumbUrl(c.avatar))).join('')}</div>`}</div>
                 <span style="margin-top:auto;font-size:11px;letter-spacing:0.18em;color:#6b4a2c">${esc(t('deck_cap', { n: deckN }))}</span>
             </div>
         </button>
@@ -180,7 +190,7 @@ export function renderMain() {
         <button type="button" class="hub-btn hub-tile hub-chron${m.chron.length > (seen.chron || 0) ? ' hot' : ''}" data-act="chronicle" aria-label="${esc(t('chronicle'))}">
             <div class="card hub-paper hub-cut">
                 <div class="hub-inner"></div>
-                <div class="clock">${ico(I.clock, 40, '#3a2418', 1.4)}<span style="font-family:var(--f-title);font-size:18px;color:#6e1424">${esc(clip((m.scene && m.scene.time) || '', 10))}</span></div>
+                <div class="clock">${ico(I.clock, 40, '#3a2418', 1.4)}<span class="clock-time">${chronTimeHtml}</span></div>
                 <div style="display:flex;flex-direction:column;gap:2px;min-width:0">
                     <span style="font-size:12px;letter-spacing:0.2em;color:#6b4a2c">${esc(t('while_away'))}</span>
                     <span class="l1 hub-ell">${esc(ch1 ? chronLine(ch1) : t('quiet'))}</span>

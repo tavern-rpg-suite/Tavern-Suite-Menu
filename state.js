@@ -18,17 +18,26 @@ export const rt = {
     model: null,
     building: 0,
     lastScreen: '',
+    lastDepth: 0,
     lastPanelName: '',
     lastOverlay: '',
     lastPnKey: '',
     lastFocus: null,
     leaveTimer: 0,
+    ghostEl: null,
+    ghostTimer: 0,
+    toastEl: null,
+    toastBusy: false,
+    toastTimer: 0,
+    panelLeaveTimer: 0,
+    panelLeaveSeq: 0,
+    bgUrl: '',
+    bgSeq: 0,
     pRaf: 0,
     pX: 0,
     pY: 0,
     slideStart: Date.now(),
     qTimer: 0,
-    tearTimer: 0,
     snapTimer: 0,
     dngWatch: null,
     overWatch: null,
@@ -78,7 +87,7 @@ export const view = {
     tagEdit: null, deckEnt: null,
     ce: null, ceFrom: 'deck',               // character editor
     pop: null,      // an open tag list: 'tags' (deck) | 'ge-tags' (party) | 'assign'
-    torn: false,
+    opening: false, // a chat / module is being opened: controls stay busy until it resolves
 };
 
 export const hooks = {};

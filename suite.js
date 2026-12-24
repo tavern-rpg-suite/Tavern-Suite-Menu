@@ -4,7 +4,7 @@ import { getRequestHeaders } from '../../../../script.js';
 import { openGroupById } from '../../../group-chats.js';
 import { SUITE, SUITE_KEY, SAD_FACES, SNAP_MAX } from './constants.js';
 import { img } from './icons.js';
-import { rt, t, save, esc, clip, same, findKey, plain, safeUrl, thumbUrl, sleep, waitFor, pruneSeen } from './state.js';
+import { rt, t, save, esc, clip, same, findKey, plain, safeUrl, thumbUrl, waitFor, pruneSeen } from './state.js';
 
 export function suiteExt(kind) {
     if (!rt.suiteFound) {
@@ -364,15 +364,13 @@ export async function ensureChat(chatId, ent) {
     if (chatId && ctx.chatId === chatId) return true;
     if (!ent) return false;
     try {
-        await openEntity(ent);
+        if (!(await openEntity(ent))) return false;
         await waitFor(() => getContext().chatId, 5000);
         if (chatId && getContext().chatId !== chatId) {
             if (ent.kind === 'group') await getContext().openGroupChat(ent.g.id, chatId);
             else await getContext().openCharacterChat(chatId);
         }
-        await waitFor(() => !chatId || getContext().chatId === chatId, 5000);
-        await sleep(250);
-        return !!getContext().chatId;
+        return Boolean(await waitFor(() => chatId ? getContext().chatId === chatId : getContext().chatId, 5000));
     } catch (e) {
         console.warn('[Tavern Suite Menu] open chat', e);
         return false;

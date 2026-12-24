@@ -13,7 +13,7 @@ import {
     markSeen, markHeardOpen,
 } from './suite.js';
 import { tagNew, tagDelete } from './tags.js';
-import { setBackground, closeHub, phoneMode, refresh, render, toast } from './host.js';
+import { setBackground, closeHub, phoneMode, refresh, render, toast, clearToast, isCalm } from './host.js';
 import { patchDeckSelection, patchDeckPop, patchDeckCards } from './views/deck.js';
 import { openDossier, leaveDossier, leaveGroup } from './views/dossier.js';
 import { openGroupEditor, leaveParty, saveGroupEditor, deleteFromEditor } from './views/party.js';
@@ -24,6 +24,35 @@ export function stopWatchers() {
     if (rt.dngWatch) { rt.dngWatch.disconnect(); rt.dngWatch = null; }
     if (rt.overWatch) { rt.overWatch.disconnect(); rt.overWatch = null; }
     if (rt.phoneWatch) { rt.phoneWatch.disconnect(); rt.phoneWatch = null; }
+}
+
+/* One "opening…" at a time: the busy card is always cleared when the action settles, never left hanging. */
+function beginOpen(label) {
+    if (!rt.isOpen || view.opening) return false;
+    view.opening = true;
+    if (rt.stageEl) rt.stageEl.classList.add('is-opening');
+    if (rt.screenSlot) rt.screenSlot.querySelectorAll('[data-act="continue"], [data-act="start"], [data-act="open-recent"], [data-act="phone"], [data-act="dungeons"], [data-act="diary"], [data-act="map"], [data-act="codex"]').forEach(b => b.setAttribute('aria-busy', 'true'));
+    if (label) toast(label);
+    return true;
+}
+
+function endOpen() {
+    view.opening = false;
+    if (rt.stageEl) rt.stageEl.classList.remove('is-opening');
+    if (rt.screenSlot) rt.screenSlot.querySelectorAll('[aria-busy="true"]').forEach(b => b.removeAttribute('aria-busy'));
+    if (rt.toastBusy) clearToast();
+}
+
+async function openFlow(label, fn) {
+    if (!beginOpen(label)) return;
+    try {
+        await fn();
+    } catch (e) {
+        console.warn('[Tavern Suite Menu] open', e);
+        toast(t('open_failed'));
+    } finally {
+        endOpen();
+    }
 }
 
 function isElOpen(el) {
@@ -67,15 +96,17 @@ export async function openPhoneHere() {
         if (rt.phoneWatch) { rt.phoneWatch.disconnect(); rt.phoneWatch = null; }
         return;
     }
-    if (getContext().chatId !== m.chatId) toast(t('opening'));
-    const ok = await ensureChat(m.chatId, m.ent);
-    if (!ok) { toast(t('open_failed')); return; }
-    const btn = await waitFor(() => { const e = document.getElementById('rph-btn'); return e && e.offsetParent !== null ? e : null; }, 2500);
-    if (!btn) { toast(t('module_off', { name: 'RPG Phone' })); return; }
-    phoneMode(true);
-    btn.click();
-    watchPhoneClose();
-    sound('open');
+    if (view.opening) return;
+    await openFlow(getContext().chatId !== m.chatId ? t('opening') : '', async () => {
+        const ok = await ensureChat(m.chatId, m.ent);
+        if (!ok) { toast(t('open_failed')); return; }
+        const btn = await waitFor(() => { const e = document.getElementById('rph-btn'); return e && e.offsetParent !== null ? e : null; }, 2500);
+        if (!btn) { toast(t('module_off', { name: 'RPG Phone' })); return; }
+        phoneMode(true);
+        btn.click();
+        watchPhoneClose();
+        sound('open');
+    });
 }
 
 export async function openDungeonsHere() {
@@ -83,22 +114,23 @@ export async function openDungeonsHere() {
     if (!m || !m.chatId) return;
     const br = () => window.RPG && window.RPG.dungeons;
     if (!br() || typeof br().open !== 'function') { toast(t('not_installed', { name: 'RPG Dungeons' })); return; }
-    if (getContext().chatId !== m.chatId) toast(t('opening'));
-    const ok = await ensureChat(m.chatId, m.ent);
-    if (!ok) { toast(t('open_failed')); return; }
-    if (isOff('rpg_dungeons')) { toast(t('module_off', { name: 'RPG Dungeons' })); return; }
-    document.body.classList.add('rpg-hub-dng');
-    try { br().open(); } catch (e) { document.body.classList.remove('rpg-hub-dng'); toast(t('open_failed')); return; }
-    const modal = document.getElementById('rdg-modal');
-    if (!modal || !modal.classList.contains('rdg-open')) { document.body.classList.remove('rpg-hub-dng'); toast(t('module_off', { name: 'RPG Dungeons' })); return; }
-    if (rt.dngWatch) rt.dngWatch.disconnect();
-    rt.dngWatch = new MutationObserver(() => {
-        if (modal.classList.contains('rdg-open')) return;
-        document.body.classList.remove('rpg-hub-dng');
-        rt.dngWatch.disconnect(); rt.dngWatch = null;
-        if (rt.isOpen) refresh(true);
+    await openFlow(getContext().chatId !== m.chatId ? t('opening') : '', async () => {
+        const ok = await ensureChat(m.chatId, m.ent);
+        if (!ok) { toast(t('open_failed')); return; }
+        if (isOff('rpg_dungeons')) { toast(t('module_off', { name: 'RPG Dungeons' })); return; }
+        document.body.classList.add('rpg-hub-dng');
+        try { br().open(); } catch (e) { document.body.classList.remove('rpg-hub-dng'); toast(t('open_failed')); return; }
+        const modal = document.getElementById('rdg-modal');
+        if (!modal || !modal.classList.contains('rdg-open')) { document.body.classList.remove('rpg-hub-dng'); toast(t('module_off', { name: 'RPG Dungeons' })); return; }
+        if (rt.dngWatch) rt.dngWatch.disconnect();
+        rt.dngWatch = new MutationObserver(() => {
+            if (modal.classList.contains('rdg-open')) return;
+            document.body.classList.remove('rpg-hub-dng');
+            rt.dngWatch.disconnect(); rt.dngWatch = null;
+            if (rt.isOpen) refresh(true);
+        });
+        rt.dngWatch.observe(modal, { attributes: true, attributeFilter: ['class'] });
     });
-    rt.dngWatch.observe(modal, { attributes: true, attributeFilter: ['class'] });
 }
 
 export async function openOverHub(kind) {
@@ -107,53 +139,57 @@ export async function openOverHub(kind) {
     const label = kind === 'map' ? 'RPG Map' : kind === 'codex' ? 'RPG Codex' : 'RPG Diary';
     const modalId = kind === 'map' ? 'rpg-map-modal' : kind === 'codex' ? 'codex-modal' : 'rpg-diary-modal';
     const extKey = kind === 'map' ? 'rpg_map_engine' : kind === 'codex' ? 'rpg_codex' : 'rpg_diary';
-    if (getContext().chatId !== m.chatId) toast(t('opening'));
-    const ok = await ensureChat(m.chatId, m.ent);
-    if (!ok) { toast(t('open_failed')); return; }
-    document.body.classList.add('rpg-hub-over');
-    let opened = false;
-    try {
-        if (kind === 'diary') {
-            const D = window.RPG && window.RPG.diary;
-            opened = !!(D && typeof D.open === 'function' && D.open({ big: true }));
-        } else if (kind === 'codex') {
-            const btn = await waitFor(() => document.getElementById('codex-btn'), 2500);
-            const mm = document.getElementById(modalId);
-            if (btn && !(mm && mm.classList.contains('visible'))) btn.click();
-            await new Promise(r => setTimeout(r, 120));
-            const mm2 = document.getElementById(modalId);
-            opened = !!(mm2 && mm2.classList.contains('visible'));
-        } else {
-            const btn = await waitFor(() => document.getElementById('rpg-map-btn'), 2500);
-            if (btn) { const mm = document.getElementById(modalId); if (!(mm && mm.classList.contains('visible'))) btn.click(); }
-            await new Promise(r => setTimeout(r, 120));
-            const mm = document.getElementById(modalId);
-            opened = !!(mm && mm.classList.contains('visible'));
-        }
-    } catch (e) { console.warn('[Tavern Suite Menu] open over the menu', e); opened = false; }
-    const modal = document.getElementById(modalId);
-    if (!opened || !modal) { document.body.classList.remove('rpg-hub-over'); toast(isOff(extKey) ? t('module_off', { name: label }) : t('not_installed', { name: label })); return; }
-    if (rt.overWatch) rt.overWatch.disconnect();
-    rt.overWatch = new MutationObserver(() => {
-        if (modal.classList.contains('visible')) return;
-        document.body.classList.remove('rpg-hub-over');
-        rt.overWatch.disconnect(); rt.overWatch = null;
-        if (rt.isOpen) refresh(true);
+    await openFlow(getContext().chatId !== m.chatId ? t('opening') : '', async () => {
+        const ok = await ensureChat(m.chatId, m.ent);
+        if (!ok) { toast(t('open_failed')); return; }
+        document.body.classList.add('rpg-hub-over');
+        let opened = false;
+        try {
+            if (kind === 'diary') {
+                const D = window.RPG && window.RPG.diary;
+                opened = !!(D && typeof D.open === 'function' && D.open({ big: true }));
+            } else if (kind === 'codex') {
+                const btn = await waitFor(() => document.getElementById('codex-btn'), 2500);
+                const mm = document.getElementById(modalId);
+                if (btn && !(mm && mm.classList.contains('visible'))) btn.click();
+                await new Promise(r => setTimeout(r, 120));
+                const mm2 = document.getElementById(modalId);
+                opened = !!(mm2 && mm2.classList.contains('visible'));
+            } else {
+                const btn = await waitFor(() => document.getElementById('rpg-map-btn'), 2500);
+                if (btn) { const mm = document.getElementById(modalId); if (!(mm && mm.classList.contains('visible'))) btn.click(); }
+                await new Promise(r => setTimeout(r, 120));
+                const mm = document.getElementById(modalId);
+                opened = !!(mm && mm.classList.contains('visible'));
+            }
+        } catch (e) { console.warn('[Tavern Suite Menu] open over the menu', e); opened = false; }
+        const modal = document.getElementById(modalId);
+        if (!opened || !modal) { document.body.classList.remove('rpg-hub-over'); toast(isOff(extKey) ? t('module_off', { name: label }) : t('not_installed', { name: label })); return; }
+        if (rt.overWatch) rt.overWatch.disconnect();
+        rt.overWatch = new MutationObserver(() => {
+            if (modal.classList.contains('visible')) return;
+            document.body.classList.remove('rpg-hub-over');
+            rt.overWatch.disconnect(); rt.overWatch = null;
+            if (rt.isOpen) refresh(true);
+        });
+        rt.overWatch.observe(modal, { attributes: true, attributeFilter: ['class'] });
     });
-    rt.overWatch.observe(modal, { attributes: true, attributeFilter: ['class'] });
 }
 
-export async function withChat(sel, label) {
+function continueChat() {
     const m = rt.model;
-    if (!m || !m.chatId) return;
-    if (getContext().chatId !== m.chatId) toast(t('opening'));
-    const ok = await ensureChat(m.chatId, m.ent);
-    if (!ok) { toast(t('open_failed')); return; }
-    if (!sel) { closeHub(); return; }
-    const btn = await waitFor(() => { const e = document.querySelector(sel); return e && e.offsetParent !== null ? e : null; }, 2500);
-    if (!btn) { toast(t('module_off', { name: label })); return; }
-    closeHub();
-    btn.click();
+    if (!m?.chatId) return;
+    return openFlow(getContext().chatId !== m.chatId ? t('opening') : '', async () => {
+        if (!(await ensureChat(m.chatId, m.ent))) { toast(t('open_failed')); return; }
+        if (!rt.isOpen) return;
+        const ticket = rt.screenSlot.querySelector('.hub-ticket');
+        if (ticket && !isCalm()) {
+            clearToast();
+            ticket.classList.add('tearing');
+            await new Promise(resolve => setTimeout(resolve, 620));
+        }
+        await closeHub();
+    });
 }
 
 export function openStDrawer(sel) {
@@ -210,7 +246,7 @@ export function onClick(e) {
     const act = el.getAttribute('data-act');
     if (act === 'panel-close' && e.target.closest('[data-stop]') && !e.target.closest('.x')) return;
     if ((act === 'h-close' || act === 'p-zoom' || act === 'ce-close' || act === 'y-close') && e.target.closest('[data-stop2]') && !e.target.closest('.x, .fs-done')) return;
-    if (el.disabled) return;
+    if (el.disabled || view.opening) return;
     const snd = soundFor(act);
     if (snd) sound(snd);
     let closedPop = false;
@@ -242,18 +278,8 @@ export function onClick(e) {
             break;
         }
         case 'continue': {
-            if (!rt.model || !rt.model.chatId) break;
-            const calm = rt.settings.motion === 'calm' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-            if (calm) { withChat(null); break; }
-            if (view.torn) break;
-            el.classList.add('tearing');
-            view.torn = true;
-            sound('rip');
-            clearTimeout(rt.tearTimer);
-            rt.tearTimer = setTimeout(async () => {
-                rt.tearTimer = 0;
-                try { await withChat(null); } finally { view.torn = false; if (rt.isOpen) render(); }
-            }, 620);
+            if (!rt.model?.chatId || view.opening) break;
+            continueChat();
             break;
         }
         case 'diary': {
@@ -389,8 +415,10 @@ export function onClick(e) {
         case 'open-recent': {
             const r = ((rt.model && rt.model.rec) || []).filter(recShown).map(x => ({ r: x, e: entityOf(x) })).filter(x => x.e)[Number(el.getAttribute('data-i'))];
             if (!r) break;
-            toast(t('opening'));
-            ensureChat(r.r.file_id, r.e).then(ok => { if (ok) closeHub(); else toast(t('open_failed')); });
+            openFlow(t('opening'), async () => {
+                const ok = await ensureChat(r.r.file_id, r.e);
+                if (ok) closeHub(); else toast(t('open_failed'));
+            });
             break;
         }
         case 'pick-room': {
@@ -429,8 +457,10 @@ export function onClick(e) {
         case 'start': {
             const ent = entityByKey(el.getAttribute('data-key'));
             if (!ent) break;
-            toast(t('opening'));
-            openEntity(ent).then(ok => { if (ok) closeHub(); else toast(t('open_failed')); }).catch(() => toast(t('open_failed')));
+            openFlow(t('opening'), async () => {
+                const ok = await openEntity(ent);
+                if (ok) closeHub(); else toast(t('open_failed'));
+            });
             break;
         }
         case 'open-dossier': {
@@ -484,8 +514,8 @@ export function onClick(e) {
         case 'group-phone': {
             const g = (getContext().groups || []).find(x => x.id === view.group);
             if (!g) break;
-            toast(t('opening'));
-            ensureChat(g.chat_id || null, { kind: 'group', g }).then(async ok => {
+            openFlow(t('opening'), async () => {
+                const ok = await ensureChat(g.chat_id || null, { kind: 'group', g });
                 if (!ok) { toast(t('open_failed')); return; }
                 const btn = await waitFor(() => { const el0 = document.getElementById('rph-btn'); return el0 && el0.offsetParent !== null ? el0 : null; }, 2500);
                 if (!btn) { toast(t('module_off', { name: 'RPG Phone' })); return; }
@@ -608,6 +638,7 @@ export function onKey(e) {
     const t0 = e.target;
     if (t0 && t0 !== rt.host && t0 !== document.body && t0 !== document.documentElement && !(rt.host && rt.host.contains(t0))) return;
     e.stopPropagation();
+    if (view.opening && ['Escape', 'ArrowRight', 'ArrowLeft'].includes(e.key)) { e.preventDefault(); return; }
     const inField = rt.root.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(rt.root.activeElement.tagName);
     if (e.key === 'Escape') {
         e.preventDefault();
